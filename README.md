@@ -5,7 +5,9 @@ Drag a PDF onto the page and it downloads as an SVG ready for laser software:
 - Text is converted to outlines, and glyph `<use>` references are expanded to plain paths.
 - The size is written in mm, so it imports at true scale. MuPDF on its own writes unitless points, which import at 75%.
 - Multi-page PDFs become one SVG with the pages stacked top to bottom.
-- Clipping is baked into the geometry: hidden or off-page artwork is cut away, and dashed lines become real dash segments. LightBurn ignores SVG `clip-path` and `stroke-dasharray`, so without this, clipped art imports in full and dashed lines import solid.
+- Clipping is baked into the geometry: hidden or off-page artwork is cut away, and dashed lines become real dash segments, so the result doesn't depend on the importing software supporting SVG clipping or dash styles.
+
+Compared with LightBurn's built-in PDF import (tested in LightBurn 2.2.01), this tool keeps text, gradients, annotations and dashed lines, crops clipped and off-page artwork, and leaves out hidden layers. See `test/features.pdf` for the test file.
 - Everything runs in the browser using [MuPDF.js](https://mupdf.com/) (WASM, loaded from jsDelivr). Files are never uploaded.
 
 Live at <https://pdf2svg.digitools.nz>.

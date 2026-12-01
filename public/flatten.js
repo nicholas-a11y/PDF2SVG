@@ -1,7 +1,7 @@
 // Bake clipping and dashes into real geometry.
 //
-// Laser software (LightBurn included) ignores SVG clip-path and stroke-dasharray, so a clipped
-// drawing imports in full and dashed lines import solid. This rewrites the SVG so the shapes
+// Laser software may not apply SVG clip-path or stroke-dasharray (in testing with LightBurn 2.2.01,
+// clipped drawings imported in full and dashed lines imported solid). This rewrites the SVG so the shapes
 // themselves are what the PDF shows: paths are cut against their clip regions (curves stay curves)
 // and dashed strokes become separate dash segments. Requires Paper.js as the global `paper`.
 
