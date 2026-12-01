@@ -42,6 +42,7 @@
   .card a { color: var(--accent); font-size: 14px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
+  footer p { margin: 0 0 8px; }
   @media (max-width: 480px) { .card { grid-template-columns: 1fr; } .thumb { width: 100%; aspect-ratio: 16/9; } }
 </style>
 </head>
@@ -67,8 +68,12 @@
   <div id="results"></div>
 
   <footer>
-    Powered by <a href="https://mupdf.com/" target="_blank" rel="noopener">MuPDF.js</a> (AGPL-3.0).
-    Scanned PDFs contain images, not vectors, so for those you still need to trace the image.
+    <p>Scanned PDFs contain images, not vectors, so for those you still need to trace the image.</p>
+    <p>Powered by <a href="https://mupdf.com/" target="_blank" rel="noopener">MuPDF.js</a> 1.28.6,
+      © Artifex Software, Inc. (<a href="https://github.com/ArtifexSoftware/mupdf.js" target="_blank" rel="noopener">source</a>), AGPL-3.0.
+      This page is free software under the
+      <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0</a>:
+      <a href="https://github.com/nicholas-a11y/PDF2SVG" target="_blank" rel="noopener">source code</a>.</p>
   </footer>
 </main>
 

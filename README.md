@@ -32,4 +32,6 @@ Pushing to `main` deploys automatically via Cloudflare Workers Builds (the repo 
 
 ## License
 
-AGPL-3.0, because it uses MuPDF.js, which is AGPL.
+Copyright © 2026 nicholas-a11y. Licensed under the [GNU Affero General Public License v3.0](LICENSE).
+
+Uses [MuPDF.js](https://github.com/ArtifexSoftware/mupdf.js) 1.28.6, © Artifex Software, Inc., licensed AGPL-3.0. It is loaded unmodified from jsDelivr.
