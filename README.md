@@ -17,6 +17,7 @@ Live at <https://pdf2svg.digitools.nz>.
 | Path | What |
 | --- | --- |
 | `public/index.html` | The page: drop zone, MuPDF conversion, unit fix. |
+| `public/vendor/` | Paper.js 0.12.18 (MIT) and its licence, self-hosted. |
 | `public/flatten.js` | Cuts paths against clip regions and splits dashed lines (Paper.js). |
 | `wrangler.jsonc` | Cloudflare Worker config: static assets from `public/`, custom domain. |
 | `test/e2e.mjs` | Opens the page in headless Edge, converts PDFs, saves SVGs to `test/out/`. |
@@ -41,4 +42,4 @@ Copyright © 2026 nicholas-a11y. Licensed under the [GNU Affero General Public L
 
 Uses [MuPDF.js](https://github.com/ArtifexSoftware/mupdf.js) 1.28.6, © Artifex Software, Inc., licensed AGPL-3.0. It is loaded unmodified from jsDelivr.
 
-Uses [Paper.js](http://paperjs.org/) 0.12.18 (MIT) for path geometry, loaded from cdnjs.
+Uses [Paper.js](http://paperjs.org/) 0.12.18 (MIT) for path geometry, served from `public/vendor/` with its licence.
