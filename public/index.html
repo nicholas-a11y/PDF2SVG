@@ -46,8 +46,6 @@
   .thumb img { max-width: 100%; max-height: 100%; }
   .card .name { font-weight: 600; word-break: break-all; }
   .card .meta { color: var(--muted); font-size: 14px; }
-  .card .note { font-size: 14px; margin-top: 4px; }
-  .note.ok { color: var(--ok); } .note.warn { color: var(--warn); }
   .card a { color: var(--accent); font-size: 14px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
@@ -205,7 +203,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-function addCard({ name, svg, pages, wmm, hmm, hasImages, pathCount }) {
+function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
   const card = document.createElement("div");
@@ -215,7 +213,6 @@ function addCard({ name, svg, pages, wmm, hmm, hasImages, pathCount }) {
     <div>
       <div class="name"></div>
       <div class="meta"></div>
-      <div class="note"></div>
       <a href="#" class="dl">Download again</a>
     </div>`;
   card.querySelector("img").src = url;
@@ -223,14 +220,6 @@ function addCard({ name, svg, pages, wmm, hmm, hasImages, pathCount }) {
   card.querySelector(".meta").textContent =
     (pages > 1 ? `${pages} pages stacked  ·  ` : "") +
     `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm  ·  ${pathCount} paths  ·  ${(blob.size / 1024).toFixed(0)} KB`;
-  const note = card.querySelector(".note");
-  if (hasImages) {
-    note.className = "note warn";
-    note.textContent = "This file contains a raster image (it may be a scan). Images come through as images, not vectors, so you'll need to trace them.";
-  } else {
-    note.className = "note ok";
-    note.textContent = "All vector, no images.";
-  }
   card.querySelector(".dl").addEventListener("click", (e) => { e.preventDefault(); download(blob, name); });
   results.prepend(card);
   return blob;
@@ -254,7 +243,6 @@ async function convertFile(file) {
     const blob = addCard({
       name, svg, pages,
       wmm: width * PT_TO_MM, hmm: height * PT_TO_MM,
-      hasImages: /<image\b/.test(svg),
       pathCount: (svg.match(/<path\b/g) || []).length,
     });
     if ($("optAuto").checked) download(blob, name);
