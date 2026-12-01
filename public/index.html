@@ -36,6 +36,7 @@
   #drop span { color: var(--muted); }
   .opts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 2px 0; color: var(--muted); font-size: 14px; }
   .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  .opts label[hidden] { display: none; }
   #status { margin: 20px 2px 0; min-height: 1.5em; }
   #status.err { color: var(--err); }
   #results { display: grid; gap: 12px; margin-top: 12px; }
@@ -68,6 +69,7 @@
 
   <div class="opts">
     <label><input type="checkbox" id="optText" checked> Convert text to outlines</label>
+    <label id="reflowOpt" hidden><input type="checkbox" id="optReflow" checked> Reflow text</label>
     <label><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label><input type="checkbox" id="optAuto" checked> Download automatically</label>
@@ -153,6 +155,28 @@ function expandUses(svg) {
   return svg.replace(/<defs>\s*<\/defs>\n?/g, "");
 }
 
+// MuPDF gives every character in a <tspan> its own x position. Importers such as LightBurn then
+// treat each character as separately placed, so typing in the middle of a word doesn't reflow it.
+// Keep only the first x of each run, so the text flows naturally. A gap wider than any glyph
+// (about 1 em) is a real jump, like a table column or tab stop, so start a new run there.
+function flowText(svg) {
+  return svg.replace(/<text\b([^>]*)>([\s\S]*?)<\/text>/g, (whole, textAttrs, body) => {
+    const em = parseFloat(/\sfont-size="([\d.]+)"/.exec(textAttrs)?.[1]) || 0;
+    body = body.replace(/<tspan\b([^>]*?)\sx="([^"]*)"([^>]*)>([^<]*)<\/tspan>/g, (t, pre, xs, post, content) => {
+      const x = xs.trim().split(/[\s,]+/).map(Number);
+      const chars = content.match(/&[^;]+;|[\s\S]/gu) || [];
+      if (x.length !== chars.length || !em) return `<tspan${pre} x="${x[0]}"${post}>${content}</tspan>`;
+      const runs = [{ x: x[0], s: chars[0] }];
+      for (let i = 1; i < chars.length; i++) {
+        if (x[i] - x[i - 1] > 1.1 * em) runs.push({ x: x[i], s: "" });
+        runs[runs.length - 1].s += chars[i];
+      }
+      return runs.map((r) => `<tspan${pre} x="${r.x}"${post}>${r.s}</tspan>`).join("");
+    });
+    return `<text${textAttrs}>${body}</text>`;
+  });
+}
+
 /* ---------- Conversion ---------- */
 
 const PAGE_GAP_MM = 5; // vertical space between stacked pages
@@ -233,8 +257,10 @@ async function convertFile(file) {
     setStatus(`Converting ${file.name}…`);
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
-    let { svg, pages, width, height } = docToSvg(doc, $("optText").checked, clip);
+    const textAsPath = $("optText").checked;
+    let { svg, pages, width, height } = docToSvg(doc, textAsPath, clip);
     svg = expandUses(fixUnits(svg));
+    if (!textAsPath && $("optReflow").checked) svg = flowText(svg);
     if (clip || dashes) {
       setStatus(`Converting ${file.name}: cutting clipped and dashed lines…`);
       await new Promise((r) => setTimeout(r));
@@ -269,6 +295,11 @@ async function handleFiles(files) {
     drop.classList.remove("busy");
   }
 }
+
+// "Reflow text" only applies to editable text, so show it only when outlines are off.
+const syncReflow = () => { $("reflowOpt").hidden = $("optText").checked; };
+$("optText").addEventListener("change", syncReflow);
+syncReflow();
 
 drop.addEventListener("click", () => input.click());
 drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
