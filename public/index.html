@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF to SVG</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66;
+    --line: #d9d9d4; --accent: #c2410c; --ok: #15803d; --warn: #a16207; --err: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --panel: #1f1f1d; --ink: #ecece8; --muted: #9a9a94;
+            --line: #3a3a37; --accent: #fb923c; --ok: #4ade80; --warn: #facc15; --err: #f87171; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  #drop { border: 2px dashed var(--line); border-radius: 12px; background: var(--panel);
+          padding: 48px 20px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+  #drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
+  #drop.busy { opacity: .6; pointer-events: none; }
+  #drop strong { display: block; font-size: 18px; margin-bottom: 4px; }
+  #drop span { color: var(--muted); }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 2px 0; color: var(--muted); font-size: 14px; }
+  .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+  #status { margin: 20px 2px 0; min-height: 1.5em; }
+  #status.err { color: var(--err); }
+  #results { display: grid; gap: 12px; margin-top: 12px; }
+  .card { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+  .thumb { width: 120px; aspect-ratio: 1; background: #fff; border: 1px solid var(--line); border-radius: 6px;
+           display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .thumb img { max-width: 100%; max-height: 100%; }
+  .card .name { font-weight: 600; word-break: break-all; }
+  .card .meta { color: var(--muted); font-size: 14px; }
+  .card .note { font-size: 14px; margin-top: 4px; }
+  .note.ok { color: var(--ok); } .note.warn { color: var(--warn); }
+  .card a { color: var(--accent); font-size: 14px; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+  footer a { color: inherit; }
+  @media (max-width: 480px) { .card { grid-template-columns: 1fr; } .thumb { width: 100%; aspect-ratio: 16/9; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF to SVG</h1>
+  <p class="sub">Drop a PDF and it downloads as SVG, with text turned into outlines and the size set in millimetres.
+    Pages of a multi-page PDF are stacked top to bottom in one SVG. The conversion runs in your browser, so your file never leaves your computer.</p>
+
+  <div id="drop" tabindex="0" role="button" aria-label="Choose a PDF file">
+    <strong>Drop a PDF here</strong>
+    <span>or click to choose a file</span>
+    <input id="file" type="file" accept="application/pdf,.pdf" hidden multiple>
+  </div>
+
+  <div class="opts">
+    <label><input type="checkbox" id="optText" checked> Convert text to outlines</label>
+    <label><input type="checkbox" id="optExpand" checked> Expand glyph references to paths</label>
+    <label><input type="checkbox" id="optAuto" checked> Download automatically</label>
+  </div>
+
+  <div id="status">Loading converter… (about 10 MB the first time, then cached)</div>
+  <div id="results"></div>
+
+  <footer>
+    Powered by <a href="https://mupdf.com/" target="_blank" rel="noopener">MuPDF.js</a> (AGPL-3.0).
+    Scanned PDFs contain images, not vectors, so for those you still need to trace the image.
+  </footer>
+</main>
+
+<script type="module">
+const MUPDF_URL = "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js";
+const PT_TO_MM = 25.4 / 72;
+
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), input = $("file"), statusEl = $("status"), results = $("results");
+
+function setStatus(msg, isErr = false) {
+  statusEl.textContent = msg;
+  statusEl.className = isErr ? "err" : "";
+}
+
+let mupdf = null;
+const ready = import(MUPDF_URL).then((m) => {
+  mupdf = m;
+  setStatus("Ready. Drop a PDF.");
+}).catch((e) => {
+  setStatus("Couldn't load the converter: " + e.message, true);
+  throw e;
+});
+
+/* ---------- SVG post-processing ---------- */
+
+// MuPDF writes width/height as bare numbers in PDF points. A unitless SVG size is read
+// as px (96 DPI), which would scale the drawing to 75%. Rewrite it in mm; the viewBox stays in points.
+function fixUnits(svg) {
+  return svg.replace(/<svg\b[^>]*>/, (tag) =>
+    tag.replace(/\s(width|height)="([\d.]+)(pt)?"/g, (_, attr, v) =>
+      ` ${attr}="${+(parseFloat(v) * PT_TO_MM).toFixed(4)}mm"`));
+}
+
+// Replace each <use href="#glyph"> that points at a plain <path> in <defs> with a copy of that path.
+// Not every importer resolves <use>, so this makes the file safe to import anywhere.
+function expandUses(svg) {
+  const defs = new Map();
+  for (const m of svg.matchAll(/<path id="([^"]+)" d="([^"]*)"\s*\/>/g)) defs.set(m[1], m[2]);
+  if (!defs.size) return svg;
+  const used = new Set();
+  svg = svg.replace(/<use\b([^>]*?)\/>/g, (whole, attrs) => {
+    const href = /(?:xlink:)?href="#([^"]+)"/.exec(attrs);
+    if (!href || !defs.has(href[1])) return whole;
+    used.add(href[1]);
+    const x = parseFloat(/\sx="([^"]+)"/.exec(attrs)?.[1] || 0);
+    const y = parseFloat(/\sy="([^"]+)"/.exec(attrs)?.[1] || 0);
+    let rest = attrs
+      .replace(/\s(?:xlink:)?href="[^"]*"/, "")
+      .replace(/\s(?:x|y|width|height|data-text)="[^"]*"/g, "");
+    if (x || y) {
+      // <use x y> means: apply the use's transform, then translate(x,y)
+      const t = /\stransform="([^"]*)"/.exec(rest);
+      const tr = `translate(${x},${y})`;
+      rest = t ? rest.replace(t[0], ` transform="${t[1]} ${tr}"`) : rest + ` transform="${tr}"`;
+    }
+    return `<path d="${defs.get(href[1])}"${rest}/>`;
+  });
+  // Drop glyph definitions that are no longer referenced, then any empty <defs>.
+  svg = svg.replace(/<path id="([^"]+)" d="[^"]*"\s*\/>\n?/g, (whole, id) =>
+    used.has(id) && !svg.includes(`#${id}"`) ? "" : whole);
+  return svg.replace(/<defs>\s*<\/defs>\n?/g, "");
+}
+
+/* ---------- Conversion ---------- */
+
+const PAGE_GAP_MM = 5; // vertical space between stacked pages
+
+// Render every page into ONE svg, stacked top to bottom (page 1 at the top), left-aligned.
+// All pages run through the same device, so MuPDF keeps ids unique and shares glyphs between pages.
+function docToSvg(doc, textAsPath) {
+  const n = doc.countPages();
+  const gap = PAGE_GAP_MM / PT_TO_MM;
+  const pages = [];
+  let width = 0, height = 0;
+  for (let i = 0; i < n; i++) {
+    const page = doc.loadPage(i);
+    const [x0, y0, x1, y1] = page.getBounds();
+    if (i) height += gap;
+    pages.push({ page, x0, y0, top: height });
+    width = Math.max(width, x1 - x0);
+    height += y1 - y0;
+  }
+  const buf = new mupdf.Buffer();
+  const opts = (textAsPath ? "text=path" : "text=text") + ",no-reuse-images";
+  const writer = new mupdf.DocumentWriter(buf, "svg", opts);
+  const dev = writer.beginPage([0, 0, width, height]);
+  pages.forEach(({ page, x0, y0, top }) => {
+    page.run(dev, mupdf.Matrix.translate(-x0, top - y0));
+    page.destroy?.();
+  });
+  writer.endPage();
+  writer.close();
+  const svg = buf.asString();
+  buf.destroy?.();
+  return { svg, pages: n, width, height };
+}
+
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function addCard({ name, svg, pages, wmm, hmm, hasImages, pathCount }) {
+  const blob = new Blob([svg], { type: "image/svg+xml" });
+  const url = URL.createObjectURL(blob);
+  const card = document.createElement("div");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="thumb"><img alt=""></div>
+    <div>
+      <div class="name"></div>
+      <div class="meta"></div>
+      <div class="note"></div>
+      <a href="#" class="dl">Download again</a>
+    </div>`;
+  card.querySelector("img").src = url;
+  card.querySelector(".name").textContent = name;
+  card.querySelector(".meta").textContent =
+    (pages > 1 ? `${pages} pages stacked  ·  ` : "") +
+    `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm  ·  ${pathCount} paths  ·  ${(blob.size / 1024).toFixed(0)} KB`;
+  const note = card.querySelector(".note");
+  if (hasImages) {
+    note.className = "note warn";
+    note.textContent = "This file contains a raster image (it may be a scan). Images come through as images, not vectors, so you'll need to trace them.";
+  } else {
+    note.className = "note ok";
+    note.textContent = "All vector, no images.";
+  }
+  card.querySelector(".dl").addEventListener("click", (e) => { e.preventDefault(); download(blob, name); });
+  results.prepend(card);
+  return blob;
+}
+
+async function convertFile(file) {
+  const base = file.name.replace(/\.pdf$/i, "");
+  const doc = mupdf.Document.openDocument(await file.arrayBuffer(), "application/pdf");
+  try {
+    setStatus(`Converting ${file.name}…`);
+    await new Promise((r) => setTimeout(r)); // let the status repaint
+    let { svg, pages, width, height } = docToSvg(doc, $("optText").checked);
+    svg = fixUnits(svg);
+    if ($("optExpand").checked) svg = expandUses(svg);
+    const name = `${base}.svg`;
+    const blob = addCard({
+      name, svg, pages,
+      wmm: width * PT_TO_MM, hmm: height * PT_TO_MM,
+      hasImages: /<image\b/.test(svg),
+      pathCount: (svg.match(/<path\b/g) || []).length,
+    });
+    if ($("optAuto").checked) download(blob, name);
+    return pages;
+  } finally {
+    doc.destroy?.();
+  }
+}
+
+async function handleFiles(files) {
+  const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
+  if (!pdfs.length) return setStatus("That isn't a PDF.", true);
+  drop.classList.add("busy");
+  try {
+    await ready;
+    let pages = 0;
+    for (const f of pdfs) pages += await convertFile(f);
+    setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`);
+  } catch (e) {
+    console.error(e);
+    setStatus("Conversion failed: " + (e.message || e), true);
+  } finally {
+    drop.classList.remove("busy");
+  }
+}
+
+drop.addEventListener("click", () => input.click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+input.addEventListener("change", () => { handleFiles(input.files); input.value = ""; });
+// Accept drops anywhere on the page, so a near miss doesn't make the browser open the PDF instead.
+addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) drop.classList.remove("over"); });
+addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); handleFiles(e.dataTransfer.files); });
+
+window.__convert = handleFiles; // test hook
+</script>
+</body>
+</html>

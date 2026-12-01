@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Static site only: no Worker script. Everything in ./public is served as-is.
+  "name": "pdf2svg",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public"
+  },
+  "routes": [
+    { "pattern": "pdf2svg.digitools.nz", "custom_domain": true }
+  ],
+  "workers_dev": true
+}
