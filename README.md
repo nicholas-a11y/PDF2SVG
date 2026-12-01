@@ -5,6 +5,7 @@ Drag a PDF onto the page and it downloads as an SVG ready for laser software:
 - Text is converted to outlines, and glyph `<use>` references are expanded to plain paths.
 - The size is written in mm, so it imports at true scale. MuPDF on its own writes unitless points, which import at 75%.
 - Multi-page PDFs become one SVG with the pages stacked top to bottom.
+- Clipping is baked into the geometry: hidden or off-page artwork is cut away, and dashed lines become real dash segments. LightBurn ignores SVG `clip-path` and `stroke-dasharray`, so without this, clipped art imports in full and dashed lines import solid.
 - Everything runs in the browser using [MuPDF.js](https://mupdf.com/) (WASM, loaded from jsDelivr). Files are never uploaded.
 
 Live at <https://pdf2svg.digitools.nz>.
@@ -13,10 +14,12 @@ Live at <https://pdf2svg.digitools.nz>.
 
 | Path | What |
 | --- | --- |
-| `public/index.html` | The whole site (one file). |
+| `public/index.html` | The page: drop zone, MuPDF conversion, unit fix. |
+| `public/flatten.js` | Cuts paths against clip regions and splits dashed lines (Paper.js). |
 | `wrangler.jsonc` | Cloudflare Worker config: static assets from `public/`, custom domain. |
 | `test/e2e.mjs` | Opens the page in headless Edge, converts PDFs, saves SVGs to `test/out/`. |
 | `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
+| `test/make-features.mjs` | Generates `test/features.pdf`: images, clipping, gradients, dashes, layers, annotations, off-page content. |
 
 ## Develop
 
@@ -35,3 +38,5 @@ Pushing to `main` deploys automatically via Cloudflare Workers Builds (the repo 
 Copyright © 2026 nicholas-a11y. Licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
 Uses [MuPDF.js](https://github.com/ArtifexSoftware/mupdf.js) 1.28.6, © Artifex Software, Inc., licensed AGPL-3.0. It is loaded unmodified from jsDelivr.
+
+Uses [Paper.js](http://paperjs.org/) 0.12.18 (MIT) for path geometry, loaded from cdnjs.

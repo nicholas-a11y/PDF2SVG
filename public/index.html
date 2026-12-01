@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF to SVG</title>
 <meta name="description" content="Convert PDF to SVG in your browser. Text becomes outlines, the size is set in mm for true scale, and multi-page PDFs are stacked into one SVG, ready for laser software. Your file never leaves your computer.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/paper.js/0.12.18/paper-core.min.js"></script>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -63,7 +64,8 @@
 
   <div class="opts">
     <label><input type="checkbox" id="optText" checked> Convert text to outlines</label>
-    <label><input type="checkbox" id="optExpand" checked> Expand glyph references to paths</label>
+    <label><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
+    <label><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label><input type="checkbox" id="optAuto" checked> Download automatically</label>
   </div>
 
@@ -76,11 +78,13 @@
       © Artifex Software, Inc. (<a href="https://github.com/ArtifexSoftware/mupdf.js" target="_blank" rel="noopener">source</a>), AGPL-3.0.
       This page is free software under the
       <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0</a>:
-      <a href="https://github.com/nicholas-a11y/PDF2SVG" target="_blank" rel="noopener">source code</a>.</p>
+      <a href="https://github.com/nicholas-a11y/PDF2SVG" target="_blank" rel="noopener">source code</a>.
+      Geometry by <a href="http://paperjs.org/" target="_blank" rel="noopener">Paper.js</a> (MIT).</p>
   </footer>
 </main>
 
 <script type="module">
+import { bakeGeometry } from "./flatten.js";
 const MUPDF_URL = "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js";
 const PT_TO_MM = 25.4 / 72;
 
@@ -147,7 +151,7 @@ const PAGE_GAP_MM = 5; // vertical space between stacked pages
 
 // Render every page into ONE svg, stacked top to bottom (page 1 at the top), left-aligned.
 // All pages run through the same device, so MuPDF keeps ids unique and shares glyphs between pages.
-function docToSvg(doc, textAsPath) {
+function docToSvg(doc, textAsPath, cropPages) {
   const n = doc.countPages();
   const gap = PAGE_GAP_MM / PT_TO_MM;
   const pages = [];
@@ -156,7 +160,7 @@ function docToSvg(doc, textAsPath) {
     const page = doc.loadPage(i);
     const [x0, y0, x1, y1] = page.getBounds();
     if (i) height += gap;
-    pages.push({ page, x0, y0, top: height });
+    pages.push({ page, x0, y0, x1, y1, top: height });
     width = Math.max(width, x1 - x0);
     height += y1 - y0;
   }
@@ -164,8 +168,16 @@ function docToSvg(doc, textAsPath) {
   const opts = (textAsPath ? "text=path" : "text=text") + ",no-reuse-images";
   const writer = new mupdf.DocumentWriter(buf, "svg", opts);
   const dev = writer.beginPage([0, 0, width, height]);
-  pages.forEach(({ page, x0, y0, top }) => {
-    page.run(dev, mupdf.Matrix.translate(-x0, top - y0));
+  pages.forEach(({ page, x0, y0, x1, y1, top }) => {
+    const m = mupdf.Matrix.translate(-x0, top - y0);
+    // Clip each page to its own box; bakeGeometry() then cuts anything drawn outside it.
+    if (cropPages) {
+      const box = new mupdf.Path();
+      box.moveTo(x0, y0); box.lineTo(x1, y0); box.lineTo(x1, y1); box.lineTo(x0, y1); box.closePath();
+      dev.clipPath(box, false, m);
+    }
+    page.run(dev, m);
+    if (cropPages) dev.popClip();
     page.destroy?.();
   });
   writer.endPage();
@@ -221,9 +233,14 @@ async function convertFile(file) {
   try {
     setStatus(`Converting ${file.name}…`);
     await new Promise((r) => setTimeout(r)); // let the status repaint
-    let { svg, pages, width, height } = docToSvg(doc, $("optText").checked);
-    svg = fixUnits(svg);
-    if ($("optExpand").checked) svg = expandUses(svg);
+    const clip = $("optClip").checked, dashes = $("optDash").checked;
+    let { svg, pages, width, height } = docToSvg(doc, $("optText").checked, clip);
+    svg = expandUses(fixUnits(svg));
+    if (clip || dashes) {
+      setStatus(`Converting ${file.name}: cutting clipped and dashed lines…`);
+      await new Promise((r) => setTimeout(r));
+      svg = bakeGeometry(svg, { clip, dashes });
+    }
     const name = `${base}.svg`;
     const blob = addCard({
       name, svg, pages,

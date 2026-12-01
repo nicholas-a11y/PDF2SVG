@@ -10,7 +10,7 @@ const outDir = path.join(root, "test", "out");
 fs.mkdirSync(outDir, { recursive: true });
 const server = http.createServer((req, res) => {
   const f = path.join(site, decodeURIComponent(req.url.split("?")[0]));
-  fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { "content-type": f.endsWith(".html") ? "text/html" : "application/octet-stream" }); res.end(d); } });
+  fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { "content-type": { ".html": "text/html", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png" }[path.extname(f)] || "application/octet-stream" }); res.end(d); } });
 }).listen(8765);
 
 const browser = await puppeteer.launch({

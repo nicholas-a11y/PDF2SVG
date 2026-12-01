@@ -1,0 +1,163 @@
+// Bake clipping and dashes into real geometry.
+//
+// Laser software (LightBurn included) ignores SVG clip-path and stroke-dasharray, so a clipped
+// drawing imports in full and dashed lines import solid. This rewrites the SVG so the shapes
+// themselves are what the PDF shows: paths are cut against their clip regions (curves stay curves)
+// and dashed strokes become separate dash segments. Requires Paper.js as the global `paper`.
+
+const EPS = 1e-6;
+
+export function bakeGeometry(svgText, { clip = true, dashes = true } = {}) {
+  if (!clip && !dashes) return svgText;
+  const P = window.paper;
+  P.setup(new P.Size(1, 1)); // headless Paper project, used only for geometry
+
+  // The SVG must be in the live document for getCTM() and computed styles to work.
+  const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml").documentElement;
+  const host = document.createElement("div");
+  host.style.cssText = "position:absolute;left:-100000px;top:0;width:0;height:0;overflow:hidden;visibility:hidden";
+  const svg = document.importNode(parsed, true);
+  host.appendChild(svg);
+  document.body.appendChild(host);
+
+  try {
+    const regionCache = new Map();
+    const toPaper = (m) => new P.Matrix(m.a, m.b, m.c, m.d, m.e, m.f);
+    const skip = "clipPath, defs, mask, pattern, symbol, marker";
+
+    // Clip region (in screen space) for an element carrying clip-path="url(#id)".
+    const regionFor = (el) => {
+      if (regionCache.has(el)) return regionCache.get(el);
+      let region = null;
+      const id = /url\(\s*["']?#([^"')]+)/.exec(el.getAttribute("clip-path") || "")?.[1];
+      const cp = id && svg.querySelector(`clipPath[id="${CSS.escape(id)}"]`);
+      if (cp) {
+        const base = toPaper(el.getCTM());
+        for (const child of cp.children) {
+          if (child.tagName !== "path") { region = null; break; } // unsupported clip content: leave as is
+          const item = new P.CompoundPath({ pathData: child.getAttribute("d") || "", insert: false });
+          item.fillRule = (child.getAttribute("clip-rule") || cp.getAttribute("clip-rule")) === "evenodd" ? "evenodd" : "nonzero";
+          const own = child.transform.baseVal.consolidate();
+          item.transform(own ? base.appended(toPaper(own.matrix)) : base);
+          region = region ? region.unite(item, { insert: false }) : item;
+        }
+      }
+      regionCache.set(el, region);
+      return region;
+    };
+
+    const isRect = (r) => {
+      const b = r.bounds;
+      return Math.abs(Math.abs(r.area) - b.width * b.height) <= 1e-6 * b.width * b.height;
+    };
+
+    const clipRegions = (el) => {
+      const out = [];
+      for (let n = el; n && n !== svg.parentNode; n = n.parentNode) {
+        if (n.nodeType === 1 && n.hasAttribute("clip-path")) {
+          const r = regionFor(n);
+          if (r) out.push(r);
+        }
+      }
+      return out;
+    };
+
+    for (const el of [...svg.querySelectorAll("path")]) {
+      if (el.closest(skip)) continue;
+      const style = getComputedStyle(el);
+      const filled = style.fill !== "none";
+      const dashArr = style.strokeDasharray && style.strokeDasharray !== "none"
+        ? style.strokeDasharray.split(/[\s,]+/).map(parseFloat).filter((v) => v >= 0) : null;
+
+      let item = new P.CompoundPath({ pathData: el.getAttribute("d") || "", insert: false });
+      item.fillRule = style.fillRule === "evenodd" ? "evenodd" : "nonzero";
+      let changed = false;
+
+      if (dashes && dashArr && dashArr.length && !filled && dashArr.some((v) => v > 0)) {
+        item = dashify(P, item, dashArr, parseFloat(style.strokeDashoffset) || 0);
+        el.removeAttribute("stroke-dasharray");
+        el.removeAttribute("stroke-dashoffset");
+        el.style.removeProperty("stroke-dasharray");
+        changed = true;
+      }
+
+      if (clip) {
+        const regions = clipRegions(el);
+        if (regions.length) {
+          const ctm = toPaper(el.getCTM());
+          item.transform(ctm);
+          let gone = false;
+          for (const r of regions) {
+            if (!item.bounds.intersects(r.bounds)) { gone = true; break; }
+            if (isRect(r) && r.bounds.contains(item.bounds)) continue;
+            item = filled ? item.intersect(r, { insert: false }) : item.intersect(r, { trace: false, insert: false });
+            changed = true;
+            if (isEmpty(item)) { gone = true; break; }
+          }
+          if (gone) { el.remove(); continue; }
+          item.transform(ctm.inverted());
+        }
+      }
+
+      if (changed) {
+        if (isEmpty(item)) { el.remove(); continue; }
+        el.setAttribute("d", item.pathData);
+      }
+    }
+
+    if (clip) {
+      // Images can't be cut, but ones that fall entirely outside their clip (e.g. off the page) go.
+      for (const img of [...svg.querySelectorAll("image")]) {
+        if (img.closest(skip)) continue;
+        const regions = clipRegions(img);
+        if (!regions.length) continue;
+        const bb = img.getBBox();
+        const box = new P.Path.Rectangle({ point: [bb.x, bb.y], size: [bb.width, bb.height], insert: false });
+        box.transform(toPaper(img.getCTM()));
+        if (regions.some((r) => !box.bounds.intersects(r.bounds))) img.remove();
+      }
+      for (const n of [...svg.querySelectorAll("[clip-path]")]) n.removeAttribute("clip-path");
+      for (const cp of [...svg.querySelectorAll("clipPath")]) cp.remove();
+      for (const d of [...svg.querySelectorAll("defs")]) if (!d.children.length) d.remove();
+    }
+
+    return new XMLSerializer().serializeToString(svg);
+  } finally {
+    host.remove();
+    P.project.remove();
+  }
+}
+
+function isEmpty(item) {
+  return !item || (item.children ? item.children.every((c) => !c.segments.length) : !item.segments.length);
+}
+
+// Split each subpath into the "on" intervals of the dash pattern.
+function dashify(P, item, arr, offset) {
+  if (arr.length % 2) arr = arr.concat(arr);
+  const total = arr.reduce((a, b) => a + b, 0);
+  const pieces = [];
+  const paths = item.children ? item.children : [item];
+  for (const src of paths) {
+    const path = src.clone({ insert: false });
+    if (path.closed) { // open it at its start so the closing edge is part of the length
+      path.add(new P.Segment(path.firstSegment.point, path.firstSegment.handleIn, null));
+      path.closed = false;
+    }
+    const L = path.length;
+    if (L < EPS) continue;
+    let pos = -(((offset % total) + total) % total);
+    for (let i = 0; pos < L; i++) {
+      const len = arr[i % arr.length];
+      const a = Math.max(pos, 0), b = Math.min(pos + len, L);
+      if (i % 2 === 0 && b - a > EPS) {
+        const piece = path.clone({ insert: false });
+        if (b < L - EPS) piece.splitAt(b)?.remove();
+        const dash = a > EPS ? piece.splitAt(a) : piece;
+        if (dash) pieces.push(dash);
+      }
+      pos += len;
+    }
+  }
+  return new P.CompoundPath({ children: pieces, insert: false });
+}
