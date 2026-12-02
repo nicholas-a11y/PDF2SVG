@@ -391,7 +391,7 @@ ul.c{margin:0;padding-left:18px}ul.c li.ok{color:#17642a}ul.c li.no{color:#9b1c1
 let html = `<!doctype html><meta charset="utf-8"><title>LightBurn SVG import probes</title><style>${css}</style><main>
 <h1>LightBurn SVG import probes</h1><p class="sub">LightBurn ${esc(version)} · ${esc(path.relative(path.join(here, ".."), dir))} · ${new Date().toISOString().slice(0, 16).replace("T", " ")}</p>
 <div class="sum">${Object.entries(counts).map(([k, v]) => `<span class="pill ${k.replace(" ", "")}">${k} ${v}</span>`).join("")}</div>
-<p class="sub">Left: the probe as the SVG specifies it (rendered by this browser). Middle: what LightBurn imported, redrawn from the saved .lbrn2 in layer colours (hover a shape for its type, font and layer). Layer colours use LightBurn's default palette as understood here; check against LightBurn if a colour result looks off.</p>
+<p class="sub">Left: the probe as the SVG specifies it (rendered by this browser). Middle: what LightBurn imported, redrawn from the saved .lbrn2 in layer colours (hover a shape for its type, font and layer). Layer colours use LightBurn's default palette as understood here; check against LightBurn if a colour result looks off.</p>`;
 for (const { f, res } of results) {
   html += `<h2>${esc(f.name)}: ${esc(f.title)}</h2>`;
   if (!res) { html += `<p class="sub">Not run: no ${esc(f.name)}.lbrn2 in the results folder.</p>`; continue; }
