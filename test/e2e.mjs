@@ -35,6 +35,19 @@ for (const p of pdfs) {
   const cards = await page.$$eval(".card", (els) => els.length);
   if (cards !== 1) throw new Error(`expected 1 result card after converting ${p}, found ${cards}`);
 }
+
+// Page outlines: one rectangle per page, added after cropping so none is cut away.
+if (!process.argv.slice(2).length) {
+  await page.click("#optOutline");
+  await page.click("#optAuto");
+  await input.uploadFile(path.resolve(root, "test/multipage.pdf"));
+  await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
+  const svg = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
+  fs.writeFileSync(path.join(outDir, "multipage-outlines.svg"), svg);
+  const rects = (/<g id="page-outlines"[^>]*>(.*?)<\/g>/.exec(svg)?.[1].match(/<rect\b/g) || []).length;
+  if (rects !== 3) throw new Error(`expected 3 page outlines in multipage.pdf, found ${rects}`);
+  console.log("page outlines: ok (3)");
+}
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();
 server.close();

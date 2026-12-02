@@ -73,6 +73,7 @@
     <label id="reflowOpt" hidden title="Each line keeps one start position, so words flow normally when you edit them. Turn off to keep every letter exactly where the PDF puts it."><input type="checkbox" id="optReflow" checked> Reflow text</label>
     <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
+    <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
     <label title="Saves the SVG as soon as it's ready. Turn off to download from the result instead."><input type="checkbox" id="optAuto" checked> Download automatically</label>
   </div>
 
@@ -247,13 +248,26 @@ function docToSvg(doc, textAsPath, cropPages) {
     }
     writer.endPage();
     writer.close();
-    return { svg: buf.asString(), pages: n, width, height };
+    const boxes = pages.map(({ x0, y0, x1, y1, top }) => ({ y: top, w: x1 - x0, h: y1 - y0 }));
+    return { svg: buf.asString(), pages: n, width, height, boxes };
   } finally {
     for (const { page } of pages) page.destroy?.();
     dev?.destroy?.();
     writer?.destroy?.();
     buf?.destroy?.();
   }
+}
+
+// Page outlines: one thin rectangle per page (in points, like the viewBox), added as the last
+// group so nothing is cropped from it. A single colour of their own keeps them on a separate
+// layer in laser software, where they're easy to select or switch off.
+const OUTLINE_COLOUR = "#0C96D9";
+function addPageOutlines(svg, boxes) {
+  const rects = boxes.map(({ y, w, h }) =>
+    `<rect x="0" y="${+y.toFixed(3)}" width="${+w.toFixed(3)}" height="${+h.toFixed(3)}"/>`).join("");
+  const g = `<g id="page-outlines" fill="none" stroke="${OUTLINE_COLOUR}" stroke-width="0.25">${rects}</g>`;
+  const end = svg.lastIndexOf("</svg>");
+  return svg.slice(0, end) + g + svg.slice(end);
 }
 
 function download(blob, name) {
@@ -307,7 +321,7 @@ async function convertFile(file) {
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
     const textAsPath = $("optText").checked;
-    let { svg, pages, width, height } = docToSvg(doc, textAsPath, clip);
+    let { svg, pages, width, height, boxes } = docToSvg(doc, textAsPath, clip);
     svg = expandUses(fixUnits(svg));
     if (!textAsPath) svg = styleOnTspans(renameFonts(svg));
     if (!textAsPath && $("optReflow").checked) svg = flowText(svg);
@@ -316,6 +330,7 @@ async function convertFile(file) {
       await new Promise((r) => setTimeout(r));
       svg = bakeGeometry(svg, { clip, dashes });
     }
+    if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
     const blob = addCard({
       name, svg, pages,

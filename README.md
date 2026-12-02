@@ -41,6 +41,7 @@ Hover over an option on the website for a short reminder.
 | **Reflow text** (on; shown when outlines are off) | Each line of editable text keeps one start position, so the words flow normally when you edit them. Turn it off to keep every letter exactly where the PDF puts it. |
 | **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and keeps photos cropped to their shape. Turn it off to get everything in the PDF, including hidden parts. |
 | **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
+| **Add page outlines** (off) | Draws a thin rectangle around each page, in its own colour, to help you position the design on your material. It isn't part of the PDF, so it's off unless you turn it on. |
 | **Download automatically** (on) | Saves the SVG as soon as it's ready. Turn it off to download from the result instead. |
 
 ## Good to know
