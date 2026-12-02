@@ -67,7 +67,7 @@ const circle = (cx, cy, r) => {
 
 // 5. Colours
 { const [x, y] = [COL[0], ROW[2]];
-  label(x, y, "5. Stroke colours", "Red, green, blue, black lines -> separate LightBurn layers.");
+  label(x, y, "5. Stroke colours", "Red, green, blue, black lines -> separate layers.");
   [["1 0 0", 75], ["0 0.6 0", 55], ["0 0 1", 35], ["0 0 0", 15]].forEach(([rgb, dy]) =>
     c += `${rgb} RG 2 w ${x} ${y + dy} m ${x + 240} ${y + dy} l S\n`);
   c += `0 G 1 w\n`; }

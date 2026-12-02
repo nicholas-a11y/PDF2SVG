@@ -1,5 +1,5 @@
 // Writes test/clipped-images.pdf: one A4 page of photos clipped in the ways PDFs commonly do it,
-// to check that clipped images keep their clip (as a LightBurn image mask) after conversion.
+// to check that clipped images keep their clip (as an image mask) after conversion.
 // Each cell is labelled with what a correct result looks like. Needs the mupdf devDependency.
 import fs from "fs";
 import * as mupdf from "mupdf";

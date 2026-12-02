@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF to SVG</title>
-<meta name="description" content="Convert PDF to SVG in your browser. Text becomes outlines, the size is set in mm for true scale, and multi-page PDFs are stacked into one SVG, ready for laser software. Your file never leaves your computer.">
+<meta name="description" content="Turn a PDF into an SVG for laser software, at true size in millimetres. Keeps text, photos and colour fades. Runs in your browser; your file isn't uploaded.">
 <script src="vendor/paper-core-0.12.18.min.js" defer></script>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -23,6 +23,7 @@
   main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
   h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
   .sub { color: var(--muted); margin: 0 0 24px; }
+  .sub a { color: var(--accent); }
   .oss { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 16px; padding: 6px 12px;
          border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
          color: var(--ink); text-decoration: none; font-size: 14px; }
@@ -57,9 +58,9 @@
 <body>
 <main>
   <h1>PDF to SVG</h1>
-  <p class="sub">Drop a PDF and it downloads as SVG, set to true size in millimetres.
-    Text becomes outlines by default, so it looks right on any computer. Turn that off to keep it as editable text, which needs the same fonts installed.
-    Multi-page PDFs are stacked top to bottom in one SVG, and your file never leaves your computer.</p>
+  <p class="sub">Turn a PDF into an SVG for laser software, at true size. Runs in your browser; your file isn't uploaded.<br>
+    <a href="https://github.com/nicholas-a11y/PDF2SVG#readme" target="_blank" rel="noopener">How it works</a> ·
+    <a href="https://github.com/nicholas-a11y/PDF2SVG/raw/main/demo/pdf2svg-demo.pdf">Demo PDF</a></p>
 
   <div id="drop" tabindex="0" role="button">
     <strong>Drop a PDF here</strong>
@@ -68,11 +69,11 @@
   </div>
 
   <div class="opts">
-    <label><input type="checkbox" id="optText" checked> Convert text to outlines</label>
-    <label id="reflowOpt" hidden><input type="checkbox" id="optReflow" checked> Reflow text</label>
-    <label><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
-    <label><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
-    <label><input type="checkbox" id="optAuto" checked> Download automatically</label>
+    <label title="Text becomes shapes, so it looks exactly like the PDF on any computer. Turn off to keep text editable (needs the same fonts installed)."><input type="checkbox" id="optText" checked> Convert text to outlines</label>
+    <label id="reflowOpt" hidden title="Each line keeps one start position, so words flow normally when you edit them. Turn off to keep every letter exactly where the PDF puts it."><input type="checkbox" id="optReflow" checked> Reflow text</label>
+    <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
+    <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
+    <label title="Saves the SVG as soon as it's ready. Turn off to download from the result instead."><input type="checkbox" id="optAuto" checked> Download automatically</label>
   </div>
 
   <div id="status">Loading converter… (about 10 MB the first time, then cached)</div>
@@ -161,7 +162,7 @@ function expandUses(svg) {
   return svg.replace(/<defs>\s*<\/defs>\n?/g, "");
 }
 
-// MuPDF gives every character in a <tspan> its own x position. Importers such as LightBurn then
+// MuPDF gives every character in a <tspan> its own x position. Some importers then
 // treat each character as separately placed, so typing in the middle of a word doesn't reflow it.
 // Keep only the first x of each run, so the text flows naturally. A gap wider than any glyph
 // (2 em; wide display fonts can exceed 1 em) is a real jump, like a table column or tab stop, so start a new run there.
@@ -184,16 +185,16 @@ function flowText(svg) {
 }
 
 // For the standard PDF fonts (Helvetica, Times, Courier) that aren't embedded, MuPDF uses its own
-// URW stand-ins and writes their names. Few computers have those installed, so LightBurn falls back
-// to its default font. Name the common equivalents instead.
+// URW stand-ins and writes their names. Few computers have those installed, so software falls back
+// to a default font. Name the common equivalents instead.
 const FONT_NAMES = { "Nimbus Sans": "Arial", "Nimbus Roman": "Times New Roman", "Nimbus Mono PS": "Courier New" };
 function renameFonts(svg) {
   return svg.replace(/(\sfont-family=")([^"]*)"/g, (whole, pre, name) =>
     FONT_NAMES[name] ? `${pre}${FONT_NAMES[name]}"` : whole);
 }
 
-// MuPDF puts font-weight / font-style on <text>, but LightBurn only reads them on <tspan>
-// (tested in LightBurn 2.2.01). Move them onto every <tspan> inside.
+// MuPDF puts font-weight / font-style on <text>. Some importers only read them on <tspan>,
+// so move them onto every <tspan> inside (still standard SVG).
 function styleOnTspans(svg) {
   return svg.replace(/<text\b([^>]*)>([\s\S]*?)<\/text>/g, (whole, attrs, body) => {
     const moved = attrs.match(/\sfont-(?:weight|style)="[^"]*"/g);

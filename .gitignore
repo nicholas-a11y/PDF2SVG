@@ -2,4 +2,3 @@ node_modules/
 test/out/
 .wrangler/
 .dev.vars*
-test/lightburn/out/

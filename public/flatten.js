@@ -1,10 +1,10 @@
 // Bake clipping and dashes into real geometry.
 //
-// Laser software may not apply SVG clip-path or stroke-dasharray (in testing with LightBurn 2.2.01,
-// clipped drawings imported in full and dashed lines imported solid). This rewrites the SVG so the shapes
+// Laser software often doesn't apply SVG clip-path or stroke-dasharray (clipped drawings come in in
+// full and dashed lines come in solid). This rewrites the SVG so the shapes
 // themselves are what the PDF shows: paths are cut against their clip regions (curves stay curves)
 // and dashed strokes become separate dash segments. Clipped images keep one clip directly on the
-// <image>, which LightBurn imports as an image mask. Requires Paper.js as the global `paper`.
+// <image>, which laser software can use as an image mask. Requires Paper.js as the global `paper`.
 
 const EPS = 1e-6;
 
@@ -91,7 +91,7 @@ export function bakeGeometry(svgText, { clip = true, dashes = true } = {}) {
           for (const r of regions) {
             if (!item.bounds.intersects(r.bounds)) { gone = true; break; }
             if (isRect(r) && r.bounds.expand(0.02).contains(item.bounds)) continue;
-            item = filled ? item.intersect(r, { insert: false }) : keepInside(P, item.intersect(r, { trace: false, insert: false }), r);
+            item = filled ? item.intersect(r, { insert: false }) : clipOpen(P, item, r);
             changed = true;
             if (isEmpty(item)) { gone = true; break; }
           }
@@ -109,8 +109,8 @@ export function bakeGeometry(svgText, { clip = true, dashes = true } = {}) {
     if (clip) {
       // Images can't be cut like paths. Instead, all clips that apply to an image (its own and its
       // ancestors') are combined into one region, trimmed to the image, and attached to the <image>
-      // itself as a single-path clipPath in the image's own coordinates. LightBurn (tested 2.2.02)
-      // turns exactly that into an image mask; it ignores clips on a parent <g>, which is where MuPDF
+      // itself as a single-path clipPath in the image's own coordinates. Laser software is more likely
+      // to honour a clip there (as an image mask) than on a parent <g>, which is where MuPDF
       // puts them. Images entirely outside their clip (e.g. off the page) are removed.
       const imageClips = [];
       for (const img of [...svg.querySelectorAll("image")]) {
@@ -160,12 +160,33 @@ export function bakeGeometry(svgText, { clip = true, dashes = true } = {}) {
 }
 
 // Paper.js's open-path intersect (trace: false) keeps the piece that wraps around a closed path's
-// start point even when that piece lies outside the clip. Drop every piece whose midpoint is outside.
+// start point even when that piece lies outside the clip. Drop every piece that lies outside.
+// Cut stroked (unfilled) paths to a region. Paper.js throws on some subpaths that only touch the
+// region's edge (e.g. a grid line tangent to a circular clip); when it does, clip each subpath on
+// its own, and keep a subpath that still fails only if it lies entirely inside the region.
+function clipOpen(P, item, region) {
+  try { return keepInside(P, item.intersect(region, { trace: false, insert: false }), region); } catch { /* fall back below */ }
+  const pieces = [];
+  for (const sub of item.children ? [...item.children] : [item]) {
+    try {
+      const res = keepInside(P, sub.intersect(region, { trace: false, insert: false }), region);
+      if (res) pieces.push(...res.children);
+    } catch {
+      const L = sub.length;
+      const inside = [...Array(17)].every((_, i) => region.contains(sub.getPointAt((L * i) / 16)));
+      if (L > EPS && inside) pieces.push(sub);
+    }
+  }
+  return new P.CompoundPath({ children: pieces.map((p) => p.clone({ insert: false })), insert: false });
+}
+
 function keepInside(P, item, region) {
   if (!item) return item;
+  // Test three points, not just the middle: a line that only touches the region (tangent) has its
+  // middle exactly on the edge, which counts as inside.
   const pieces = (item.children ? [...item.children] : [item]).filter((p) => {
     const L = p.length;
-    return L < EPS || region.contains(p.getPointAt(L / 2));
+    return L < EPS || [0.25, 0.5, 0.75].every((f) => region.contains(p.getPointAt(L * f)));
   });
   return new P.CompoundPath({ children: pieces.map((p) => p.clone({ insert: false })), insert: false });
 }

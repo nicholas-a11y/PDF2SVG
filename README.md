@@ -1,44 +1,85 @@
 # PDF to SVG
 
-Drag a PDF onto the page and it downloads as an SVG ready for laser software:
+PDF to SVG turns a PDF into an SVG file that laser software such as LightBurn can open. It keeps the text, photos, colour fades and the real size in millimetres, so what you import looks like the PDF and measures the same. It runs in your browser: your file is never uploaded.
 
-- Text is converted to outlines, and glyph `<use>` references are expanded to plain paths.
-- The size is written in mm, so it imports at true scale. MuPDF on its own writes unitless points, which import at 75%.
-- Multi-page PDFs become one SVG with the pages stacked top to bottom.
-- Clipping is baked into the geometry: hidden or off-page artwork is cut away, and dashed lines become real dash segments, so the result doesn't depend on the importing software supporting SVG clipping or dash styles. Clipped images (which can't be cut) keep a single clip directly on the image, which LightBurn imports as an image mask (tested in LightBurn 2.2.02).
+It was designed for people using software like LightBurn, and so far it has been tested mainly with LightBurn 2.2.
 
-Compared with LightBurn's built-in PDF import (tested in LightBurn 2.2.01), this tool keeps text, gradients, annotations and dashed lines, crops clipped and off-page artwork, and leaves out hidden layers. See `test/features.pdf` for the test file.
-- Everything runs in the browser using [MuPDF.js](https://mupdf.com/) (WASM, loaded from jsDelivr). Files are never uploaded.
+**Use it at <https://pdf2svg.digitools.nz>.**
 
-Live at <https://pdf2svg.digitools.nz>.
+## Try it with the demo PDF
 
-## Editable text
+Download [**pdf2svg-demo.pdf**](demo/pdf2svg-demo.pdf) (3 pages). Import it into your laser software directly, then convert it on the website and import the SVG. Each box on the demo pages says what you should see, so you can compare the two results side by side:
 
-With "Convert text to outlines" turned off, text is written as standard SVG `<text>`, so any SVG editor can use it:
+- **Page 1, Text:** everyday fonts, bold and italic, a decorative font, a table, angled text, small print, a name tag.
+- **Page 2, Graphics:** a photo, a colour fade, dashed lines, artwork and photos cropped to shapes, colours, shapes with holes, a hidden layer, a PDF comment, and artwork running off the page.
+- **Page 3, Size and limits:** a 100 × 50 mm rectangle to measure, a scanned note, and the known limitations below.
 
-- The font family, size, weight (bold) and style (italic) are written as standard SVG attributes on each `<tspan>`.
-- For PDF standard fonts that aren't embedded in the file (Helvetica, Times, Courier), MuPDF uses its own URW stand-ins, so the SVG would name fonts such as "Nimbus Sans". The converter renames them to the common equivalents (Arial, Times New Roman, Courier New).
-- Fonts embedded in the PDF are named but not included in the SVG. The font must be installed on the computer that opens the file, or the software substitutes another font.
-- "Reflow text" (on by default) gives each line, or each table column, one start position. Without it, every character keeps its exact position from the PDF, which keeps the PDF's exact spacing, but most editors then won't reflow the text when you edit it.
+## What it does
 
-Some font settings may not import into LightBurn because its SVG importer doesn't support them. In LightBurn 2.2.01, bold imports but italic and oblique text comes in as the regular style. The SVG itself still says italic, and other software shows it correctly. Turn on "Convert text to outlines" if the text has to look exactly like the PDF.
+- **Keeps text.** As shapes that look exactly like the PDF, or, if you prefer, as text you can still edit.
+- **Keeps photos and colour fades.** Colour fades become pictures.
+- **Trims what you can't see.** Artwork hidden by cropping or sitting off the page is cut away. Photos cropped to a shape (a circle, a frame) stay cropped.
+- **Turns dashed lines into real dashes**, so they cut as dashes.
+- **Keeps the real size.** Measurements in the file are in millimetres.
+- **Puts every page into one file**, stacked top to bottom with page 1 at the top.
+- **Leaves out hidden layers**, as a PDF viewer would.
 
-## Layout
+## Options
+
+Hover over an option on the website for a short reminder.
+
+| Option | What it does |
+| --- | --- |
+| **Convert text to outlines** (on) | Text becomes shapes, so it looks exactly like the PDF on any computer. Turn it off to keep text editable. Editable text needs the same fonts installed, or another font is used instead. |
+| **Reflow text** (on; shown when outlines are off) | Each line of editable text keeps one start position, so the words flow normally when you edit them. Turn it off to keep every letter exactly where the PDF puts it. |
+| **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and keeps photos cropped to their shape. Turn it off to get everything in the PDF, including hidden parts. |
+| **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
+| **Download automatically** (on) | Saves the SVG as soon as it's ready. Turn it off to download from the result instead. |
+
+## Good to know
+
+- **Line thickness isn't kept**, only the centre of each line. Thick outlines become thin lines.
+- **See-through effects are drawn solid.**
+- **Colour fades become pictures**, not vector shapes.
+- **Editable text** needs the fonts installed, and italic may come in upright. Keep "Convert text to outlines" on for an exact match.
+- **Scanned PDFs stay pictures.** A scan isn't traced into lines.
+- **Comments added in a PDF viewer** (boxes, highlights) are included, as they appear on the page.
+- **PDFs that need a password to open** aren't supported.
+- **The first visit loads about 10 MB** (the PDF engine). After that, it's cached.
+
+## For developers
+
+Everything runs in the browser using [MuPDF.js](https://mupdf.com/) (WASM, loaded from jsDelivr) and [Paper.js](http://paperjs.org/) for geometry. The page is hosted as static files on Cloudflare Workers.
+
+### How the conversion works
+
+1. MuPDF draws every page into one SVG, stacked with a 5 mm gap. Text is written as outlines, or as `<text>`.
+2. The size is rewritten in mm. MuPDF writes unitless points, which import at 75%.
+3. `<use>` references (glyphs, repeated images) are expanded into plain elements.
+4. With editable text, MuPDF's URW stand-in font names (Nimbus Sans, Nimbus Roman, Nimbus Mono PS) are renamed to Arial, Times New Roman and Courier New. Bold and italic are written on each `<tspan>`. Reflow keeps one x position per line or column.
+5. `flatten.js` cuts paths against their clip regions (curves stay curves) and splits dashed strokes into dash segments. Clipped images can't be cut, so each keeps one combined clip directly on the `<image>`, which laser software can use as an image mask.
+
+Laser software usually reads only part of the SVG standard, so the output sticks to plain, widely supported features: absolute positions, keyword `bold`, hex colours, embedded images, and clips only where they can't be baked into geometry.
+
+### Files
 
 | Path | What |
 | --- | --- |
-| `public/index.html` | The page: drop zone, MuPDF conversion, unit fix. |
+| `public/index.html` | The page: drop zone, options, MuPDF conversion, text and unit fixes. |
+| `public/flatten.js` | Cuts paths against clip regions, splits dashed lines, keeps image clips (Paper.js). |
 | `public/vendor/` | Paper.js 0.12.18 (MIT) and its licence, self-hosted. |
-| `public/flatten.js` | Cuts paths against clip regions and splits dashed lines (Paper.js). |
-| `wrangler.jsonc` | Cloudflare Worker config: static assets from `public/`, custom domain. |
-| `test/e2e.mjs` | Opens the page in headless Edge, converts PDFs, saves SVGs to `test/out/`. |
-| `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
+| `demo/pdf2svg-demo.pdf` | The 3-page demo PDF, generated by `test/make-demo.mjs`. |
+| `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs and the demo, saves SVGs to `test/out/`. |
+| `test/make-demo.mjs` | Generates the demo PDF. Labels are drawn as outlines so they survive any import. |
 | `test/make-features.mjs` | Generates `test/features.pdf`: images, clipping, gradients, dashes, layers, annotations, off-page content. |
-| `test/make-clipped-images.mjs` | Generates `test/clipped-images.pdf`: photos clipped by circles, two shapes, a ring, nested clips, a rotated photo, a photo with an outline, and a photo off the page edge. |
-| `test/lightburn/` | LightBurn SVG import probes: what LightBurn reads and uses from SVG. See below. |
-| `test/make-fonts.mjs` | Generates `test/fonts.pdf`: standard PDF fonts in every style (not embedded), mixed styles, a table, and three rarely installed OFL display fonts (embedded). Downloads the fonts from google/fonts; needs `npm install`. |
+| `test/make-clipped-images.mjs` | Generates `test/clipped-images.pdf`: photos clipped in the ways PDFs commonly do it. |
+| `test/make-fonts.mjs` | Generates `test/fonts.pdf`: standard fonts in every style, mixed styles, a table, rarely installed embedded fonts. |
+| `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
+| `wrangler.jsonc` | Cloudflare Worker config: static assets from `public/`, custom domain. |
 
-## Develop
+The generators for the demo and `fonts.pdf` download OFL fonts from google/fonts and need `npm install` (MuPDF.js).
+
+### Develop
 
 ```sh
 npm install
@@ -46,17 +87,9 @@ npx serve public        # any static server; ES modules won't load from file://
 npm test                # e2e test (needs Microsoft Edge installed)
 ```
 
-### LightBurn import probes
+### Deploy
 
-`test/lightburn/probes/` holds seven SVG files (geometry, styles, effects, images, text, SVG 2/CSS, clipped images) with about 120 probes. Each probe tests one SVG feature in its own labelled cell. To see what LightBurn actually reads and uses:
-
-1. `npm run lb:probes` regenerates the SVGs (only needed after changing `probes.mjs`).
-2. In LightBurn, for each SVG: start a new project, import the SVG without moving it, and save it as `test/lightburn/results/<LightBurn version>/<same name>.lbrn2` (for example `results/2.2.02/01-geometry.lbrn2`).
-3. `npm run lb:score` (or `node test/lightburn/score.mjs <results folder>`) reads the `.lbrn2` files, lines each page up using its frame and corner marker, and checks every probe: shape count and type, position and size, open/closed paths, layer colour, and for text the string, font, bold, italic and height. It prints a summary and writes `test/lightburn/out/report.html`, which shows the SVG and the imported result side by side.
-
-## Deploy
-
-Pushing to `main` deploys automatically via Cloudflare Workers Builds (the repo is connected in the Cloudflare dashboard; deploy command `npx wrangler deploy`). To deploy by hand: `npm run deploy`.
+Pushing to `main` deploys automatically via Cloudflare Workers Builds (deploy command `npx wrangler deploy`). To deploy by hand: `npm run deploy`.
 
 ## License
 

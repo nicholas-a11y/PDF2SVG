@@ -24,7 +24,7 @@ await page.goto("http://localhost:8765/index.html");
 await page.waitForFunction(() => /Ready/.test(document.getElementById("status").textContent), { timeout: 60000 });
 console.log("converter loaded");
 
-const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/features.pdf", "test/multipage.pdf", "test/fonts.pdf", "test/clipped-images.pdf"];
+const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/features.pdf", "test/multipage.pdf", "test/fonts.pdf", "test/clipped-images.pdf", "demo/pdf2svg-demo.pdf"];
 const input = await page.$("#file");
 for (const p of pdfs) {
   await input.uploadFile(path.resolve(root, p));
