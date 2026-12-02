@@ -6,6 +6,13 @@ It was designed for people using software like LightBurn, and so far it has been
 
 **Use it at <https://pdf2svg.digitools.nz>.**
 
+## When it helps
+
+- **You want to edit the text afterwards**, for example to change a name or fix a typo. Turn off "Convert text to outlines" and the text stays editable, flowing normally as you type.
+- **Your software works best with SVG**, or doesn't open PDFs at all. The result is a plain, standard SVG at true size that most laser and design programs open.
+- **You want to tidy the design first** in a program like Inkscape or Illustrator, then send it to the laser.
+- **Your software's own PDF import is older** and drops text, fades or cropping. Newer versions of some programs import PDFs well, so try the demo PDF below both ways and use whichever gives the better result.
+
 ## Try it with the demo PDF
 
 Download [**pdf2svg-demo.pdf**](public/demo/pdf2svg-demo.pdf) (3 pages). Import it into your laser software directly, then convert it on the website and import the SVG. Each box on the demo pages says what you should see, so you can compare the two results side by side:
