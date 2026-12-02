@@ -4,7 +4,9 @@
   "description": "Drag-and-drop PDF to SVG converter (MuPDF.js, runs in the browser)",
   "scripts": {
     "test": "node test/e2e.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "lb:probes": "node test/lightburn/make-probes.mjs",
+    "lb:score": "node test/lightburn/score.mjs"
   },
   "license": "AGPL-3.0-only",
   "type": "commonjs",

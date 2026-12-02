@@ -1,0 +1,28 @@
+19:55:21.485  D: "LightBurn Pro 2.2.02"   "Wed Dec 2 2026"
+19:55:30.054  D: "application/x-qt-windows-mime;value=\"Shell IDList Array\""
+19:55:30.054  D: "application/x-qt-windows-mime;value=\"UsingDefaultDragImage\""
+19:55:30.054  D: "application/x-qt-windows-mime;value=\"DragImageBits\""
+19:55:30.054  D: "application/x-qt-windows-mime;value=\"DragContext\""
+19:55:30.054  D: "application/x-qt-windows-mime;value=\"DragSourceHelperFlags\""
+19:55:30.055  D: "application/x-qt-windows-mime;value=\"InShellDragLoop\""
+19:55:30.055  D: "text/uri-list"
+19:55:30.055  D: "application/x-qt-windows-mime;value=\"FileName\""
+19:55:30.055  D: "application/x-qt-windows-mime;value=\"FileContents\""
+19:55:30.055  D: "application/x-qt-windows-mime;value=\"FileNameW\""
+19:55:30.055  D: "application/x-qt-windows-mime;value=\"FileGroupDescriptorW\""
+19:55:31.077  D: Import:  5  msecs
+19:55:31.085  D: EV: 1013 took 7135 uS
+19:55:31.088  D: EV: 1010 took 2028 uS
+19:55:31.098  D: EV: 1018 took 6 uS
+19:55:31.098  D: EV: 1015 took 10721 uS
+19:55:31.098  D: EV: 1001 took 3 uS
+19:55:31.098  D: EV: 1007 took 166 uS
+19:55:31.102  D: EV: 1013 took 3405 uS
+19:55:31.103  D: EV: 1012 took 904 uS
+19:55:31.103  D: EV: 1001 took 9 uS
+19:55:31.103  D: EV: 1007 took 3 uS
+19:55:31.103  D: EV: 1001 took 1 uS
+19:55:31.103  D: EV: 1007 took 142 uS
+19:55:32.740  D: Clipboard data present:
+19:55:32.741  D: QList("text/plain")
+19:55:32.748  D: Finished 'Activated' event

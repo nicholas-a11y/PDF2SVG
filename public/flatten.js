@@ -3,7 +3,8 @@
 // Laser software may not apply SVG clip-path or stroke-dasharray (in testing with LightBurn 2.2.01,
 // clipped drawings imported in full and dashed lines imported solid). This rewrites the SVG so the shapes
 // themselves are what the PDF shows: paths are cut against their clip regions (curves stay curves)
-// and dashed strokes become separate dash segments. Requires Paper.js as the global `paper`.
+// and dashed strokes become separate dash segments. Clipped images keep one clip directly on the
+// <image>, which LightBurn imports as an image mask. Requires Paper.js as the global `paper`.
 
 const EPS = 1e-6;
 
@@ -89,8 +90,8 @@ export function bakeGeometry(svgText, { clip = true, dashes = true } = {}) {
           let gone = false;
           for (const r of regions) {
             if (!item.bounds.intersects(r.bounds)) { gone = true; break; }
-            if (isRect(r) && r.bounds.contains(item.bounds)) continue;
-            item = filled ? item.intersect(r, { insert: false }) : item.intersect(r, { trace: false, insert: false });
+            if (isRect(r) && r.bounds.expand(0.02).contains(item.bounds)) continue;
+            item = filled ? item.intersect(r, { insert: false }) : keepInside(P, item.intersect(r, { trace: false, insert: false }), r);
             changed = true;
             if (isEmpty(item)) { gone = true; break; }
           }
@@ -106,18 +107,48 @@ export function bakeGeometry(svgText, { clip = true, dashes = true } = {}) {
     }
 
     if (clip) {
-      // Images can't be cut, but ones that fall entirely outside their clip (e.g. off the page) go.
+      // Images can't be cut like paths. Instead, all clips that apply to an image (its own and its
+      // ancestors') are combined into one region, trimmed to the image, and attached to the <image>
+      // itself as a single-path clipPath in the image's own coordinates. LightBurn (tested 2.2.02)
+      // turns exactly that into an image mask; it ignores clips on a parent <g>, which is where MuPDF
+      // puts them. Images entirely outside their clip (e.g. off the page) are removed.
+      const imageClips = [];
       for (const img of [...svg.querySelectorAll("image")]) {
         if (img.closest(skip)) continue;
         const regions = clipRegions(img);
         if (!regions.length) continue;
+        const ctm = toPaper(img.getCTM());
+        if (!ctm.isInvertible()) continue;
         const bb = img.getBBox();
         const box = new P.Path.Rectangle({ point: [bb.x, bb.y], size: [bb.width, bb.height], insert: false });
-        box.transform(toPaper(img.getCTM()));
-        if (regions.some((r) => !box.bounds.intersects(r.bounds))) img.remove();
+        box.transform(ctm);
+        let area = box, cut = false;
+        for (const r of regions) {
+          if (!area.bounds.intersects(r.bounds)) { area = null; break; }
+          if (isRect(r) && r.bounds.expand(0.02).contains(area.bounds)) continue;
+          area = area.intersect(r, { insert: false });
+          cut = true;
+          if (isEmpty(area)) { area = null; break; }
+        }
+        if (!area) { img.remove(); continue; }
+        if (cut) imageClips.push({ img, d: area.transform(ctm.inverted()).pathData });
       }
       for (const n of [...svg.querySelectorAll("[clip-path]")]) n.removeAttribute("clip-path");
       for (const cp of [...svg.querySelectorAll("clipPath")]) cp.remove();
+      if (imageClips.length) {
+        const NS = "http://www.w3.org/2000/svg";
+        let defs = svg.querySelector(":scope > defs");
+        if (!defs) svg.insertBefore(defs = document.createElementNS(NS, "defs"), svg.firstChild);
+        imageClips.forEach(({ img, d }, i) => {
+          const cp = document.createElementNS(NS, "clipPath");
+          cp.id = `image_clip_${i + 1}`;
+          const p = cp.appendChild(document.createElementNS(NS, "path"));
+          p.setAttribute("clip-rule", "evenodd");
+          p.setAttribute("d", d);
+          defs.appendChild(cp);
+          img.setAttribute("clip-path", `url(#${cp.id})`);
+        });
+      }
       for (const d of [...svg.querySelectorAll("defs")]) if (!d.children.length) d.remove();
     }
 
@@ -126,6 +157,17 @@ export function bakeGeometry(svgText, { clip = true, dashes = true } = {}) {
     host.remove();
     P.project.remove();
   }
+}
+
+// Paper.js's open-path intersect (trace: false) keeps the piece that wraps around a closed path's
+// start point even when that piece lies outside the clip. Drop every piece whose midpoint is outside.
+function keepInside(P, item, region) {
+  if (!item) return item;
+  const pieces = (item.children ? [...item.children] : [item]).filter((p) => {
+    const L = p.length;
+    return L < EPS || region.contains(p.getPointAt(L / 2));
+  });
+  return new P.CompoundPath({ children: pieces.map((p) => p.clone({ insert: false })), insert: false });
 }
 
 function isEmpty(item) {

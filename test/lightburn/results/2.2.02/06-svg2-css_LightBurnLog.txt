@@ -1,0 +1,35 @@
+19:58:05.932  D: "LightBurn Pro 2.2.02"   "Wed Dec 2 2026"
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"Shell IDList Array\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"UsingDefaultDragImage\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"DragImageBits\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"DragContext\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"DragSourceHelperFlags\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"InShellDragLoop\""
+19:58:07.850  D: "text/uri-list"
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"FileName\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"FileContents\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"FileNameW\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"FileGroupDescriptorW\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"IsShowingLayered\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"DragWindow\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"IsComputingImage\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"DropDescription\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"DisableDragText\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"IsShowingText\""
+19:58:07.850  D: "application/x-qt-windows-mime;value=\"ComputedDragImage\""
+19:58:07.866  D: Clipboard data present:
+19:58:07.866  D: QList("text/html", "text/plain", "application/x-qt-windows-mime;value=\"Chromium internal source RFH token\"", "application/x-qt-windows-mime;value=\"Chromium internal source URL\"")
+19:58:07.871  D: Finished 'Activated' event
+19:58:08.472  D: Import:  2  msecs
+19:58:08.476  D: EV: 1013 took 3307 uS
+19:58:08.477  D: EV: 1010 took 835 uS
+19:58:08.485  D: EV: 1018 took 4 uS
+19:58:08.486  D: EV: 1015 took 9308 uS
+19:58:08.486  D: EV: 1001 took 1 uS
+19:58:08.486  D: EV: 1007 took 154 uS
+19:58:08.488  D: EV: 1013 took 2213 uS
+19:58:08.488  D: EV: 1012 took 191 uS
+19:58:08.488  D: EV: 1001 took 4 uS
+19:58:08.488  D: EV: 1007 took 2 uS
+19:58:08.488  D: EV: 1001 took 1 uS
+19:58:08.488  D: EV: 1007 took 125 uS

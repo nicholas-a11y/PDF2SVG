@@ -125,11 +125,14 @@ function fixUnits(svg) {
       ` ${attr}="${+(parseFloat(v) * PT_TO_MM).toFixed(4)}mm"`));
 }
 
-// Replace each <use href="#glyph"> that points at a plain <path> in <defs> with a copy of that path.
-// Not every importer resolves <use>, so this makes the file safe to import anywhere.
+// Replace each <use href="#id"> that points at a plain <path> (glyphs, in <defs>) or an <image>
+// (MuPDF writes a repeated image once and <use>s it again) with a copy of that element.
+// Not every importer resolves <use>, and each image copy needs its own clip (see flatten.js),
+// so this makes the file safe to import anywhere.
 function expandUses(svg) {
   const defs = new Map();
-  for (const m of svg.matchAll(/<path id="([^"]+)" d="([^"]*)"\s*\/>/g)) defs.set(m[1], m[2]);
+  for (const m of svg.matchAll(/<path id="([^"]+)" d="([^"]*)"\s*\/>/g)) defs.set(m[1], `<path d="${m[2]}"`);
+  for (const m of svg.matchAll(/<image id="([^"]+)"([^>]*?)\s*\/>/g)) defs.set(m[1], `<image${m[2]}`);
   if (!defs.size) return svg;
   const used = new Set();
   svg = svg.replace(/<use\b([^>]*?)\/>/g, (whole, attrs) => {
@@ -147,7 +150,10 @@ function expandUses(svg) {
       const tr = `translate(${x},${y})`;
       rest = t ? rest.replace(t[0], ` transform="${t[1]} ${tr}"`) : rest + ` transform="${tr}"`;
     }
-    return `<path d="${defs.get(href[1])}"${rest}/>`;
+    const def = defs.get(href[1]);
+    // Both carry a transform: the use's applies outside the element's own, so wrap in a <g>.
+    if (/\stransform="/.test(def) && /\stransform="/.test(rest)) return `<g${rest}>${def}/></g>`;
+    return `${def}${rest}/>`;
   });
   // Drop glyph definitions that are no longer referenced, then any empty <defs>.
   svg = svg.replace(/<path id="([^"]+)" d="[^"]*"\s*\/>\n?/g, (whole, id) =>

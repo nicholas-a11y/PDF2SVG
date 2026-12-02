@@ -1,0 +1,35 @@
+19:50:08.480  D: "LightBurn Pro 2.2.02"   "Wed Dec 2 2026"
+19:50:09.836  D: Clipboard data present:
+19:50:09.837  D: QList("text/plain")
+19:50:09.843  D: Finished 'Activated' event
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"Shell IDList Array\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"UsingDefaultDragImage\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"DragImageBits\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"DragContext\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"DragSourceHelperFlags\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"InShellDragLoop\""
+19:50:09.903  D: "text/uri-list"
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"FileName\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"FileContents\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"FileNameW\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"FileGroupDescriptorW\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"IsShowingLayered\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"DragWindow\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"IsComputingImage\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"DropDescription\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"DisableDragText\""
+19:50:09.903  D: "application/x-qt-windows-mime;value=\"IsShowingText\""
+19:50:10.664  D: Import:  3  msecs
+19:50:10.667  D: EV: 1013 took 3977 uS
+19:50:10.668  D: EV: 1010 took 308 uS
+19:50:10.671  D: EV: 1018 took 4 uS
+19:50:10.671  D: EV: 1015 took 3395 uS
+19:50:10.671  D: EV: 1001 took 2 uS
+19:50:10.671  D: EV: 1007 took 3 uS
+19:50:10.674  D: EV: 1018 took 11 uS
+19:50:10.675  D: EV: 1013 took 3463 uS
+19:50:10.675  D: EV: 1012 took 223 uS
+19:50:10.675  D: EV: 1001 took 3 uS
+19:50:10.675  D: EV: 1007 took 3 uS
+19:50:10.675  D: EV: 1001 took 1 uS
+19:50:10.675  D: EV: 1007 took 110 uS
