@@ -381,7 +381,6 @@ for (const { f, res } of results) {
 }
 console.log(`\n${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(" · ")}`);
 
-const logs = fs.readdirSync(dir).filter((n) => /\.(txt|log)$/i.test(n));
 const css = `body{font:14px/1.45 system-ui,sans-serif;margin:0;padding:24px 16px;color:#1a1a1a;background:#fafafa}main{max-width:1100px;margin:0 auto}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 8px}.sub{color:#666;margin:0 0 16px}
 .sum{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.pill{padding:4px 10px;border-radius:999px;font-weight:600;font-size:13px}
@@ -393,7 +392,6 @@ let html = `<!doctype html><meta charset="utf-8"><title>LightBurn SVG import pro
 <h1>LightBurn SVG import probes</h1><p class="sub">LightBurn ${esc(version)} · ${esc(path.relative(path.join(here, ".."), dir))} · ${new Date().toISOString().slice(0, 16).replace("T", " ")}</p>
 <div class="sum">${Object.entries(counts).map(([k, v]) => `<span class="pill ${k.replace(" ", "")}">${k} ${v}</span>`).join("")}</div>
 <p class="sub">Left: the probe as the SVG specifies it (rendered by this browser). Middle: what LightBurn imported, redrawn from the saved .lbrn2 in layer colours (hover a shape for its type, font and layer). Layer colours use LightBurn's default palette as understood here; check against LightBurn if a colour result looks off.</p>
-${logs.length ? `<p class="sub">Debug logs in the results folder: ${logs.map(esc).join(", ")}</p>` : ""}`;
 for (const { f, res } of results) {
   html += `<h2>${esc(f.name)}: ${esc(f.title)}</h2>`;
   if (!res) { html += `<p class="sub">Not run: no ${esc(f.name)}.lbrn2 in the results folder.</p>`; continue; }

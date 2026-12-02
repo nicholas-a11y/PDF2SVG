@@ -51,7 +51,7 @@ npm test                # e2e test (needs Microsoft Edge installed)
 `test/lightburn/probes/` holds seven SVG files (geometry, styles, effects, images, text, SVG 2/CSS, clipped images) with about 120 probes. Each probe tests one SVG feature in its own labelled cell. To see what LightBurn actually reads and uses:
 
 1. `npm run lb:probes` regenerates the SVGs (only needed after changing `probes.mjs`).
-2. In LightBurn, for each SVG: start a new project, import the SVG without moving it, and save it as `test/lightburn/results/<LightBurn version>/<same name>.lbrn2` (for example `results/2.2.02/01-geometry.lbrn2`). Debug logs (`.txt` / `.log`) can go in the same folder.
+2. In LightBurn, for each SVG: start a new project, import the SVG without moving it, and save it as `test/lightburn/results/<LightBurn version>/<same name>.lbrn2` (for example `results/2.2.02/01-geometry.lbrn2`).
 3. `npm run lb:score` (or `node test/lightburn/score.mjs <results folder>`) reads the `.lbrn2` files, lines each page up using its frame and corner marker, and checks every probe: shape count and type, position and size, open/closed paths, layer colour, and for text the string, font, bold, italic and height. It prints a summary and writes `test/lightburn/out/report.html`, which shows the SVG and the imported result side by side.
 
 ## Deploy
