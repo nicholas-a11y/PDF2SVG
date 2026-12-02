@@ -158,7 +158,7 @@ function expandUses(svg) {
 // MuPDF gives every character in a <tspan> its own x position. Importers such as LightBurn then
 // treat each character as separately placed, so typing in the middle of a word doesn't reflow it.
 // Keep only the first x of each run, so the text flows naturally. A gap wider than any glyph
-// (about 1 em) is a real jump, like a table column or tab stop, so start a new run there.
+// (2 em; wide display fonts can exceed 1 em) is a real jump, like a table column or tab stop, so start a new run there.
 function flowText(svg) {
   return svg.replace(/<text\b([^>]*)>([\s\S]*?)<\/text>/g, (whole, textAttrs, body) => {
     const em = parseFloat(/\sfont-size="([\d.]+)"/.exec(textAttrs)?.[1]) || 0;
@@ -168,12 +168,33 @@ function flowText(svg) {
       if (x.length !== chars.length || !em) return `<tspan${pre} x="${x[0]}"${post}>${content}</tspan>`;
       const runs = [{ x: x[0], s: chars[0] }];
       for (let i = 1; i < chars.length; i++) {
-        if (x[i] - x[i - 1] > 1.1 * em) runs.push({ x: x[i], s: "" });
+        if (x[i] - x[i - 1] > 2 * em) runs.push({ x: x[i], s: "" });
         runs[runs.length - 1].s += chars[i];
       }
       return runs.map((r) => `<tspan${pre} x="${r.x}"${post}>${r.s}</tspan>`).join("");
     });
     return `<text${textAttrs}>${body}</text>`;
+  });
+}
+
+// For the standard PDF fonts (Helvetica, Times, Courier) that aren't embedded, MuPDF uses its own
+// URW stand-ins and writes their names. Few computers have those installed, so LightBurn falls back
+// to its default font. Name the common equivalents instead.
+const FONT_NAMES = { "Nimbus Sans": "Arial", "Nimbus Roman": "Times New Roman", "Nimbus Mono PS": "Courier New" };
+function renameFonts(svg) {
+  return svg.replace(/(\sfont-family=")([^"]*)"/g, (whole, pre, name) =>
+    FONT_NAMES[name] ? `${pre}${FONT_NAMES[name]}"` : whole);
+}
+
+// MuPDF puts font-weight / font-style on <text>, but LightBurn only reads them on <tspan>
+// (tested in LightBurn 2.2.01). Move them onto every <tspan> inside.
+function styleOnTspans(svg) {
+  return svg.replace(/<text\b([^>]*)>([\s\S]*?)<\/text>/g, (whole, attrs, body) => {
+    const moved = attrs.match(/\sfont-(?:weight|style)="[^"]*"/g);
+    if (!moved) return whole;
+    attrs = attrs.replace(/\sfont-(?:weight|style)="[^"]*"/g, "");
+    body = body.replace(/<tspan\b/g, `<tspan${moved.join("")}`);
+    return `<text${attrs}>${body}</text>`;
   });
 }
 
@@ -260,6 +281,7 @@ async function convertFile(file) {
     const textAsPath = $("optText").checked;
     let { svg, pages, width, height } = docToSvg(doc, textAsPath, clip);
     svg = expandUses(fixUnits(svg));
+    if (!textAsPath) svg = styleOnTspans(renameFonts(svg));
     if (!textAsPath && $("optReflow").checked) svg = flowText(svg);
     if (clip || dashes) {
       setStatus(`Converting ${file.name}: cutting clipped and dashed lines…`);

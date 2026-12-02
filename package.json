@@ -9,6 +9,7 @@
   "license": "AGPL-3.0-only",
   "type": "commonjs",
   "devDependencies": {
+    "mupdf": "^1.28.6",
     "puppeteer-core": "^23.11.1",
     "wrangler": "4.162.0"
   },

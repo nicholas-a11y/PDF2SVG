@@ -12,6 +12,17 @@ Compared with LightBurn's built-in PDF import (tested in LightBurn 2.2.01), this
 
 Live at <https://pdf2svg.digitools.nz>.
 
+## Editable text
+
+With "Convert text to outlines" turned off, text is written as standard SVG `<text>`, so any SVG editor can use it:
+
+- The font family, size, weight (bold) and style (italic) are written as standard SVG attributes on each `<tspan>`.
+- For PDF standard fonts that aren't embedded in the file (Helvetica, Times, Courier), MuPDF uses its own URW stand-ins, so the SVG would name fonts such as "Nimbus Sans". The converter renames them to the common equivalents (Arial, Times New Roman, Courier New).
+- Fonts embedded in the PDF are named but not included in the SVG. The font must be installed on the computer that opens the file, or the software substitutes another font.
+- "Reflow text" (on by default) gives each line, or each table column, one start position. Without it, every character keeps its exact position from the PDF, which keeps the PDF's exact spacing, but most editors then won't reflow the text when you edit it.
+
+Some font settings may not import into LightBurn because its SVG importer doesn't support them. In LightBurn 2.2.01, bold imports but italic and oblique text comes in as the regular style. The SVG itself still says italic, and other software shows it correctly. Turn on "Convert text to outlines" if the text has to look exactly like the PDF.
+
 ## Layout
 
 | Path | What |
@@ -23,6 +34,7 @@ Live at <https://pdf2svg.digitools.nz>.
 | `test/e2e.mjs` | Opens the page in headless Edge, converts PDFs, saves SVGs to `test/out/`. |
 | `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
 | `test/make-features.mjs` | Generates `test/features.pdf`: images, clipping, gradients, dashes, layers, annotations, off-page content. |
+| `test/make-fonts.mjs` | Generates `test/fonts.pdf`: standard PDF fonts in every style (not embedded), mixed styles, a table, and three rarely installed OFL display fonts (embedded). Downloads the fonts from google/fonts; needs `npm install`. |
 
 ## Develop
 
