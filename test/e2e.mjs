@@ -31,6 +31,9 @@ for (const p of pdfs) {
   await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
   console.log("status:", await page.$eval("#status", (e) => e.textContent));
   console.log("card:", await page.$eval(".card", (e) => e.innerText.replace(/\n/g, " | ")));
+  // A new drop must replace the previous results, not add to them.
+  const cards = await page.$$eval(".card", (els) => els.length);
+  if (cards !== 1) throw new Error(`expected 1 result card after converting ${p}, found ${cards}`);
 }
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();

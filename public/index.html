@@ -204,40 +204,49 @@ const PAGE_GAP_MM = 5; // vertical space between stacked pages
 
 // Render every page into ONE svg, stacked top to bottom (page 1 at the top), left-aligned.
 // All pages run through the same device, so MuPDF keeps ids unique and shares glyphs between pages.
+// Every MuPDF object is freed explicitly (in finally, so also on errors): they live in WASM memory,
+// which the browser's garbage collector would otherwise release late or not at all.
 function docToSvg(doc, textAsPath, cropPages) {
   const n = doc.countPages();
   const gap = PAGE_GAP_MM / PT_TO_MM;
   const pages = [];
-  let width = 0, height = 0;
-  for (let i = 0; i < n; i++) {
-    const page = doc.loadPage(i);
-    const [x0, y0, x1, y1] = page.getBounds();
-    if (i) height += gap;
-    pages.push({ page, x0, y0, x1, y1, top: height });
-    width = Math.max(width, x1 - x0);
-    height += y1 - y0;
-  }
-  const buf = new mupdf.Buffer();
-  const opts = (textAsPath ? "text=path" : "text=text") + ",no-reuse-images";
-  const writer = new mupdf.DocumentWriter(buf, "svg", opts);
-  const dev = writer.beginPage([0, 0, width, height]);
-  pages.forEach(({ page, x0, y0, x1, y1, top }) => {
-    const m = mupdf.Matrix.translate(-x0, top - y0);
-    // Clip each page to its own box; bakeGeometry() then cuts anything drawn outside it.
-    if (cropPages) {
-      const box = new mupdf.Path();
-      box.moveTo(x0, y0); box.lineTo(x1, y0); box.lineTo(x1, y1); box.lineTo(x0, y1); box.closePath();
-      dev.clipPath(box, false, m);
+  let buf, writer, dev;
+  try {
+    let width = 0, height = 0;
+    for (let i = 0; i < n; i++) {
+      const page = doc.loadPage(i);
+      pages.push({ page });
+      const [x0, y0, x1, y1] = page.getBounds();
+      if (i) height += gap;
+      Object.assign(pages[i], { x0, y0, x1, y1, top: height });
+      width = Math.max(width, x1 - x0);
+      height += y1 - y0;
     }
-    page.run(dev, m);
-    if (cropPages) dev.popClip();
-    page.destroy?.();
-  });
-  writer.endPage();
-  writer.close();
-  const svg = buf.asString();
-  buf.destroy?.();
-  return { svg, pages: n, width, height };
+    buf = new mupdf.Buffer();
+    const opts = (textAsPath ? "text=path" : "text=text") + ",no-reuse-images";
+    writer = new mupdf.DocumentWriter(buf, "svg", opts);
+    dev = writer.beginPage([0, 0, width, height]);
+    for (const { page, x0, y0, x1, y1, top } of pages) {
+      const m = mupdf.Matrix.translate(-x0, top - y0);
+      // Clip each page to its own box; bakeGeometry() then cuts anything drawn outside it.
+      if (cropPages) {
+        const box = new mupdf.Path();
+        box.moveTo(x0, y0); box.lineTo(x1, y0); box.lineTo(x1, y1); box.lineTo(x0, y1); box.closePath();
+        dev.clipPath(box, false, m);
+        box.destroy?.();
+      }
+      page.run(dev, m);
+      if (cropPages) dev.popClip();
+    }
+    writer.endPage();
+    writer.close();
+    return { svg: buf.asString(), pages: n, width, height };
+  } finally {
+    for (const { page } of pages) page.destroy?.();
+    dev?.destroy?.();
+    writer?.destroy?.();
+    buf?.destroy?.();
+  }
 }
 
 function download(blob, name) {
@@ -249,9 +258,21 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
+// Object URLs of the result previews currently on the page. Each one keeps its SVG in memory
+// until it is revoked.
+const previewUrls = new Set();
+
+// Drop the previous results (cards, previews and their SVG data) before converting new files.
+function clearResults() {
+  for (const url of previewUrls) URL.revokeObjectURL(url);
+  previewUrls.clear();
+  results.replaceChildren();
+}
+
 function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
+  previewUrls.add(url);
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
@@ -304,6 +325,7 @@ async function convertFile(file) {
 async function handleFiles(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
   if (!pdfs.length) return setStatus("That isn't a PDF.", true);
+  clearResults();
   drop.classList.add("busy");
   try {
     await ready;
