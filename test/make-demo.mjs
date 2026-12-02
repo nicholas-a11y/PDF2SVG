@@ -1,4 +1,4 @@
-// Writes demo/pdf2svg-demo.pdf: a 3-page demo to import into laser software two ways, directly and
+// Writes public/demo/pdf2svg-demo.pdf (served with the site): a 3-page demo to import into laser software two ways, directly and
 // after converting it with PDF2SVG, to compare the results. Every box has a title and a "You should
 // see" line describing the correct result.
 //
@@ -266,6 +266,6 @@ for (const p of pages) doc.insertPage(-1, doc.addPage([0, 0, p.W, p.H], 0, p.res
   a.update();
 }
 
-fs.mkdirSync(new URL("../demo/", import.meta.url), { recursive: true });
-fs.writeFileSync(new URL("../demo/pdf2svg-demo.pdf", import.meta.url), doc.saveToBuffer("compress,garbage").asUint8Array());
-console.log("wrote demo/pdf2svg-demo.pdf");
+fs.mkdirSync(new URL("../public/demo/", import.meta.url), { recursive: true });
+fs.writeFileSync(new URL("../public/demo/pdf2svg-demo.pdf", import.meta.url), doc.saveToBuffer("compress,garbage").asUint8Array());
+console.log("wrote public/demo/pdf2svg-demo.pdf");
