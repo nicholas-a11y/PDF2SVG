@@ -65,12 +65,12 @@ Switching it changes the settings below to suit the file type. You can still cha
 
 | Option | Project (.lbrn2) | SVG | What it does |
 | --- | --- | --- | --- |
-| **Text: Keep text editable** | On | Off | Text you can retype, with its font. Needs the PDF's fonts installed. Off: text becomes shapes that look exactly like the PDF. |
+| **Text: Keep text editable** | On | Off | Text you can retype, with its font. Needs the PDF's fonts installed. In the SVG some styles, such as italic, may not come through LightBurn's SVG import. Off: text becomes shapes that look exactly like the PDF. |
 | **Text: Outline missing fonts** | On | Off | Text in fonts your computer doesn't have becomes shapes; the rest stays editable. |
 | **Text: Reflow text** | On | On | Each line flows normally as you edit it. Off: every letter stays where the PDF puts it. |
 | **Graphics: Crop hidden and off-page artwork** | On | On | Keeps only what the PDF shows. Photos cropped to a shape stay cropped. |
 | **Graphics: Split dashed lines into dashes** | On | On | Each dash cuts as a dash. Off: a dashed line is one solid line. |
-| **Graphics: Add page outlines** | Off | Off | A rectangle around each page, to line the design up on your material. |
+| **Graphics: Add page outlines** | Off | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14: turn that layer off so it isn't cut. |
 | **Download: Import automatically** | On | On | Imports each result as soon as it's ready. |
 
 - **Missing fonts:** with text editable and "Outline missing fonts" on, text in fonts you don't have comes in as shapes, and the result says which fonts were outlined. With it off, the result warns about those fonts instead, with two links: outline just those fonts, or make all text into shapes. A result with a warning isn't imported automatically, and "Import automatically" switches off, so you can read the warning first.

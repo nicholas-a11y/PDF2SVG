@@ -121,7 +121,8 @@
     </label>
     <div class="cols">
       <div class="col"><h4>Text</h4>
-        <label title="Text stays text you can retype in LightBurn, with its font, bold and italic. It needs the PDF's fonts installed on this computer. Off: all text becomes shapes that look exactly like the PDF.">
+        <label data-svg-title="Text stays text you can retype in LightBurn, with its font and bold. It needs the PDF&#39;s fonts installed on this computer. Some styles, such as italic, may not come through LightBurn&#39;s SVG import. Off: all text becomes shapes that look exactly like the PDF."
+          title="Text stays text you can retype in LightBurn, with its font, bold and italic. It needs the PDF's fonts installed on this computer. Off: all text becomes shapes that look exactly like the PDF.">
           <input type="checkbox" id="optEditable"><span>Keep text editable</span>
           <small>Text you can retype. Needs the PDF's fonts installed. Off: text becomes exact shapes.</small></label>
         <label data-dep title="Text in fonts that aren't installed on this computer becomes shapes, so it looks like the PDF. All other text stays editable.">
@@ -138,7 +139,9 @@
         <label title="Each dash becomes its own line, so it cuts as a dash. Off: a dashed line is one line, which cuts solid.">
           <span data-opt="optDash"></span><span>Split dashed lines into dashes</span>
           <small>Each dash cuts as a dash. Off: a dashed line is one solid line.</small></label>
-        <label title="A thin rectangle around each page, to line the design up on your material. In a project it goes on tool layer T2, so it isn't cut. It isn't part of the PDF.">
+        <label data-svg-title="A thin rectangle around each page, to line the design up on your material. In an SVG it is blue, so it lands on layer C14, which is cut unless you turn that layer off. It isn&#39;t part of the PDF."
+          data-svg-small="A rectangle around each page, in blue (layer C14), to line the design up. Turn C14 off so it isn&#39;t cut."
+          title="A thin rectangle around each page, to line the design up on your material. In a project it goes on tool layer T2, so it isn't cut. It isn't part of the PDF.">
           <span data-opt="optOutline"></span><span>Add page outlines</span>
           <small>A rectangle around each page, on a tool layer (not cut), to line the design up.</small></label>
       </div>
@@ -648,9 +651,22 @@ $("optEditable").addEventListener("change", () => {
   $("optText").dispatchEvent(new Event("change"));
 });
 // Switching the file type resets the settings to suit it (the change also rebuilds the result).
+// Some explanations differ by file type ([data-svg-title], [data-svg-small]); the project wording is
+// the markup default, kept in data-lbrn2-* the first time.
+const syncFormatText = () => {
+  const fmt = $("optLbrn2").checked ? "lbrn2" : "svg";
+  for (const label of document.querySelectorAll("#lbOpts [data-svg-title]")) {
+    const small = label.querySelector("small");
+    label.dataset.lbrn2Title ??= label.title;
+    label.dataset.lbrn2Small ??= small.textContent;
+    label.title = label.dataset[fmt + "Title"];
+    small.textContent = label.dataset[fmt + "Small"] ?? label.dataset.lbrn2Small;
+  }
+};
 $("optLbrn2").addEventListener("change", () => {
-  if (IN_LIGHTBURN) { applyPreset($("optLbrn2").checked ? PRESETS.lbrn2 : PRESETS.svg); syncReflow(); }
+  if (IN_LIGHTBURN) { applyPreset($("optLbrn2").checked ? PRESETS.lbrn2 : PRESETS.svg); syncReflow(); syncFormatText(); }
 });
+syncFormatText();
 syncReflow();
 
 drop.addEventListener("click", () => input.click());
