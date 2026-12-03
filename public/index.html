@@ -48,6 +48,7 @@
   .thumb img { max-width: 100%; max-height: 100%; }
   .card .name { font-weight: 600; word-break: break-all; }
   .card .meta { color: var(--muted); font-size: 14px; }
+  .card .meta.err { color: var(--err); }
   .card a { color: var(--accent); font-size: 14px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
@@ -97,6 +98,7 @@
 
 <script type="module">
 import { bakeGeometry } from "./flatten.js";
+import { svgToLbrn2 } from "./lbrn2.js";
 const MUPDF_URL = "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js";
 const PT_TO_MM = 25.4 / 72;
 
@@ -301,10 +303,8 @@ function clearResults() {
   results.replaceChildren();
 }
 
-function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
-  const blob = new Blob([svg], { type: "image/svg+xml" });
-  const url = URL.createObjectURL(blob);
-  previewUrls.add(url);
+// A result card: preview, file name, details and a download link.
+function makeCard({ name, previewUrl, meta, linkText, onDownload }) {
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
@@ -312,17 +312,55 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
     <div>
       <div class="name"></div>
       <div class="meta"></div>
-      <a href="#" class="dl">Download again</a>
+      <a href="#" class="dl"></a>
     </div>`;
-  card.querySelector("img").src = url;
+  card.querySelector("img").src = previewUrl;
   card.querySelector(".name").textContent = name;
-  card.querySelector(".dl").textContent = $("optAuto").checked ? "Download again" : "Download";
-  card.querySelector(".meta").textContent =
-    (pages > 1 ? `${pages} pages stacked  ·  ` : "") +
-    `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm  ·  ${pathCount} paths  ·  ${(blob.size / 1024).toFixed(0)} KB`;
-  card.querySelector(".dl").addEventListener("click", (e) => { e.preventDefault(); download(blob, name); });
+  card.querySelector(".meta").textContent = meta;
+  const link = card.querySelector(".dl");
+  if (onDownload) {
+    link.textContent = linkText;
+    link.addEventListener("click", (e) => { e.preventDefault(); onDownload(); });
+  } else link.remove();
+  return card;
+}
+
+const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
+
+function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
+  const blob = new Blob([svg], { type: "image/svg+xml" });
+  const url = URL.createObjectURL(blob);
+  previewUrls.add(url);
+  const size = `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm`;
+  const card = makeCard({
+    name, previewUrl: url,
+    meta: (pages > 1 ? `${pages} pages stacked  ·  ` : "") + `${size}  ·  ${pathCount} paths  ·  ${kb(blob.size)}`,
+    linkText: $("optAuto").checked ? "Download again" : "Download",
+    onDownload: () => download(blob, name),
+  });
   results.prepend(card);
+  if (IN_LIGHTBURN) card.after(projectCard(name.replace(/\.svg$/i, ".lbrn2"), svg, url, size));
   return blob;
+}
+
+// The same drawing as a native project file, in its own card: editable text keeps its style,
+// image clips become masks and page outlines go on a tool layer.
+function projectCard(name, svg, previewUrl, size) {
+  try {
+    const text = svgToLbrn2(svg);
+    const blob = new Blob([text], { type: "application/octet-stream" });
+    const shapes = (text.match(/<Shape Type="(?!Group)/g) || []).length;
+    return makeCard({
+      name, previewUrl,
+      meta: `LightBurn project  ·  ${size}  ·  ${shapes} shapes  ·  ${kb(blob.size)}`,
+      linkText: "Import", onDownload: () => download(blob, name),
+    });
+  } catch (err) {
+    console.error(err);
+    const card = makeCard({ name, previewUrl, meta: "Couldn't make the project file: " + (err.message || err) });
+    card.querySelector(".meta").classList.add("err");
+    return card;
+  }
 }
 
 async function convertFile(file) {
@@ -387,7 +425,8 @@ addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("ov
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) drop.classList.remove("over"); });
 addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); handleFiles(e.dataTransfer.files); });
 
-window.__convert = handleFiles; // test hook
+window.__convert = handleFiles; // test hooks
+window.__toLbrn2 = svgToLbrn2;
 </script>
 </body>
 </html>

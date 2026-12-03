@@ -28,6 +28,26 @@ await page.$eval("#optAuto", (e) => { e.checked = true; }); // save every SVG to
 
 const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/features.pdf", "test/multipage.pdf", "test/fonts.pdf", "test/clipped-images.pdf", "public/demo/pdf2svg-demo.pdf"];
 const input = await page.$("#file");
+
+// The card's SVG as a native project (test/out/<name>.lbrn2), with a few sanity checks.
+async function toLbrn2(name, { wantText = false } = {}) {
+  const res = await page.$eval(".card img", async (img) => {
+    const svg = await fetch(img.src).then((r) => r.text());
+    const text = window.__toLbrn2(svg);
+    const doc = new DOMParser().parseFromString(text, "application/xml");
+    const bad = doc.querySelector("parsererror");
+    const count = (sel) => doc.querySelectorAll(sel).length;
+    return { text, error: bad && bad.textContent, shapes: count("Shape"), texts: count('Shape[Type="Text"]'),
+      bitmaps: count('Shape[Type="Bitmap"]'), masks: count("Shape[MaskID]"), images: (svg.match(/<image\s/g) || []).length };
+  });
+  fs.writeFileSync(path.join(outDir, name + ".lbrn2"), res.text);
+  if (res.error) throw new Error(`${name}.lbrn2 isn't well-formed XML: ${res.error}`);
+  if (!res.shapes) throw new Error(`${name}.lbrn2 has no shapes`);
+  if (res.bitmaps !== res.images) throw new Error(`${name}.lbrn2 has ${res.bitmaps} bitmaps for ${res.images} images`);
+  if (wantText && !res.texts) throw new Error(`${name}.lbrn2 has no text shapes`);
+  console.log(`lbrn2: ${name} ${res.shapes} shapes, ${res.texts} text, ${res.bitmaps} bitmaps (${res.masks} masked)`);
+}
+
 for (const p of pdfs) {
   await input.uploadFile(path.resolve(root, p));
   await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
@@ -36,6 +56,7 @@ for (const p of pdfs) {
   // A new drop must replace the previous results, not add to them.
   const cards = await page.$$eval(".card", (els) => els.length);
   if (cards !== 1) throw new Error(`expected 1 result card after converting ${p}, found ${cards}`);
+  await toLbrn2(path.basename(p, ".pdf"));
 }
 
 // Page outlines: one rectangle per page, added after cropping so none is cut away.
@@ -49,6 +70,20 @@ if (!process.argv.slice(2).length) {
   const rects = (/<g id="page-outlines"[^>]*>(.*?)<\/g>/.exec(svg)?.[1].match(/<rect\b/g) || []).length;
   if (rects !== 3) throw new Error(`expected 3 page outlines in multipage.pdf, found ${rects}`);
   console.log("page outlines: ok (3)");
+  await toLbrn2("multipage-outlines");
+  if (!/<Shape Type="Path" CutIndex="31"/.test(fs.readFileSync(path.join(outDir, "multipage-outlines.lbrn2"), "utf8")))
+    throw new Error("page outlines should be on T2 (layer 31) in the .lbrn2");
+
+  // Text kept as text: real Text shapes, with their style.
+  await page.click("#optOutline");
+  await page.$eval("#optText", (e) => { e.checked = false; e.dispatchEvent(new Event("change")); });
+  for (const p of ["test/fonts.pdf", "public/demo/pdf2svg-demo.pdf"]) {
+    await input.uploadFile(path.resolve(root, p));
+    await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
+    await toLbrn2(path.basename(p, ".pdf") + "-text", { wantText: true });
+  }
+  const fonts = fs.readFileSync(path.join(outDir, "fonts-text.lbrn2"), "utf8");
+  if (!/ Bold="1"/.test(fonts) || !/ Italic="1"/.test(fonts)) throw new Error("fonts-text.lbrn2 should have bold and italic text");
 }
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();
