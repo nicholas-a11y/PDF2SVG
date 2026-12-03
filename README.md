@@ -42,6 +42,8 @@ Hover over an option, or a warning on a result, for a short explanation. If you 
 | **Outline missing fonts** (off; shown when outlines are off) | Text in fonts that aren't installed on your computer becomes shapes, so it still looks like the PDF. All other text stays editable. |
 | **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and keeps photos cropped to their shape. Turn it off to get everything in the PDF, including hidden parts. |
 | **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
+| **Outline thick lines** (off) | Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave the way the PDF shows them. Thinner lines stay lines, for cutting. |
+| **Cut covered areas out of fills** (off) | Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes and photos below it, so an engraving matches what the PDF shows instead of engraving overlaps twice. Lines don't cut. |
 | **Add page outlines** (off) | Draws a thin rectangle around each page, in its own colour, to help you position the design on your material. It isn't part of the PDF, so it's off unless you turn it on. |
 | **Download automatically** (off) | Saves the SVG as soon as it's ready. Otherwise, click **Download as .svg** on the result. |
 
@@ -70,9 +72,15 @@ Switching it changes the settings below to suit the file type. You can still cha
 | **Text: Reflow text** | On | On | Each line flows normally as you edit it. Off: every letter stays where the PDF puts it. |
 | **Graphics: Crop hidden and off-page artwork** | On | On | Keeps only what the PDF shows. Photos cropped to a shape stay cropped. |
 | **Graphics: Split dashed lines into dashes** | On | On | Each dash cuts as a dash. Off: a dashed line is one solid line. |
+| **Graphics: Outline thick lines** | Off | Off | Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines. |
+| **Graphics: Cut covered areas out of fills** | Off | Off | What's on top is cut out of the fills below, so overlaps aren't engraved twice. Text you edit afterwards keeps the old cut-out. |
 | **Graphics: Add page outlines** | Off | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14: turn that layer off so it isn't cut. |
+| **Layers: Order layers like the PDF** | On | (project only) | Sets the order of the project's layers so that what's on top in the PDF is drawn on top in LightBurn. |
+| **Layers: Text layer** | By colour | (project only) | Puts all text on one layer of your choice. |
+| **Layers: Images layer** | C00 | (project only) | Puts all photos and images on one layer of your choice. |
 | **Download: Import automatically** | On | On | Imports each result as soon as it's ready. |
 
+- **Which layer is drawn on top:** LightBurn stacks overlapping shapes by layer: a layer further down the Cuts/Layers list is drawn on top, and is also sent to the laser later. "Order layers like the PDF" sets that order in the project file, but LightBurn only uses it when you choose **Open** in its prompt. **Import** keeps your project's own layer order, which in a new project is by layer number. So if text is hidden under a filled shape after an import, move its layer down the list, or choose a high-numbered **Text layer** before converting. The order is per layer, not per shape: when a layer is partly above and partly below another, the larger overlap decides.
 - **Missing fonts:** with text editable and "Outline missing fonts" on, text in fonts you don't have comes in as shapes, and the result says which fonts were outlined. With it off, the result warns about those fonts instead, with two links: outline just those fonts, or make all text into shapes. A result with a warning isn't imported automatically, and "Import automatically" switches off, so you can read the warning first.
 - **Editable text** comes in with LightBurn's own spacing, so lines can be a little longer or shorter than in the PDF. For an exact match, turn off "Keep text editable": the text can't be retyped then.
 - **Changing an option rebuilds the result without importing it again**, so you can try settings without adding copies to your project. The button of the file that was imported says **Imported ✓** under it; click a button to import that file.
@@ -80,7 +88,7 @@ Switching it changes the settings below to suit the file type. You can still cha
 
 ## Good to know
 
-- **Line thickness isn't kept**, only the centre of each line. Thick outlines become thin lines.
+- **Line thickness isn't kept**, only the centre of each line, unless "Outline thick lines" is on. Then lines 0.2 mm or wider become filled shapes of their width.
 - **See-through effects are drawn solid.**
 - **Colour fades become pictures**, not vector shapes.
 - **Editable text** needs the fonts installed, and italic may come in upright. The result warns about fonts that aren't installed. Keep "Convert text to outlines" on for an exact match.
@@ -99,7 +107,7 @@ Everything runs in the browser using [MuPDF.js](https://mupdf.com/) (WASM, loade
 2. The size is rewritten in mm. MuPDF writes unitless points, which import at 75%.
 3. `<use>` references (glyphs, repeated images) are expanded into plain elements.
 4. With editable text, MuPDF's URW stand-in font names (Nimbus Sans, Nimbus Roman, Nimbus Mono PS) are renamed to Arial, Times New Roman and Courier New. Bold and italic are written on each `<tspan>`. Reflow keeps one x position per line or column.
-5. `flatten.js` cuts paths against their clip regions (curves stay curves) and splits dashed strokes into dash segments. Clipped images can't be cut, so each keeps one combined clip directly on the `<image>`, which laser software can use as an image mask.
+5. `flatten.js` cuts paths against their clip regions (curves stay curves) and splits dashed strokes into dash segments. Clipped images can't be cut, so each keeps one combined clip directly on the `<image>`, which laser software can use as an image mask. When asked, it also turns thick lines into their filled outline (paperjs-offset), and cuts what's painted on top out of the fills and images below (knockout). With editable text, the knockout is worked out on the same drawing with text drawn as shapes (glyphs are marked `class="glyph"`), then the same cuts are made in the editable version.
 6. With "Import as LightBurn project" (inside LightBurn), `lbrn2.js` reads the finished SVG (geometry from Paper.js, positions and styles from the browser) and writes a .lbrn2 project: paths, text, embedded images with their clips as masks, and page outlines on a tool layer. The SVG itself is unchanged.
 
 Laser software usually reads only part of the SVG standard, so the output sticks to plain, widely supported features: absolute positions, keyword `bold`, hex colours, embedded images, and clips only where they can't be baked into geometry.
@@ -112,7 +120,7 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | `public/flatten.js` | Cuts paths against clip regions, splits dashed lines, keeps image clips (Paper.js). |
 | `public/outline-fonts.js` | Draws text in chosen fonts as outlines while other text stays text, for "Outline missing fonts" (a MuPDF device between the page and the SVG writer). |
 | `public/lbrn2.js` | Converts the final SVG into a LightBurn project file (.lbrn2), for "Import as LightBurn project". |
-| `public/vendor/` | Paper.js 0.12.18 (MIT) and its licence, self-hosted. |
+| `public/vendor/` | Paper.js 0.12.18 and paperjs-offset 2.2.2 (both MIT) with their licences, self-hosted. |
 | `public/demo/pdf2svg-demo.pdf` | The 3-page demo PDF, generated by `test/make-demo.mjs`, served with the site. |
 | `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs and the demo, saves SVGs and .lbrn2 files to `test/out/`. |
 | `test/make-demo.mjs` | Generates the demo PDF. Labels are drawn as outlines so they survive any import. |
@@ -142,4 +150,4 @@ Copyright © 2026 nicholas-a11y. Licensed under the [GNU Affero General Public L
 
 Uses [MuPDF.js](https://github.com/ArtifexSoftware/mupdf.js) 1.28.6, © Artifex Software, Inc., licensed AGPL-3.0. It is loaded unmodified from jsDelivr.
 
-Uses [Paper.js](http://paperjs.org/) 0.12.18 (MIT) for path geometry, served from `public/vendor/` with its licence.
+Uses [Paper.js](http://paperjs.org/) 0.12.18 (MIT) for path geometry, and [paperjs-offset](https://github.com/glenzli/paperjs-offset) 2.2.2 (MIT) to outline thick lines, both served from `public/vendor/` with their licences.

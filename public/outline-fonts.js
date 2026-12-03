@@ -5,6 +5,8 @@
 // chosen families, which it passes on as filled (or stroked) shapes, in the same place in the
 // drawing order. Used for fonts that aren't installed, so only that text loses editability.
 
+export const OUTLINED_TEXT_LAYER = "pdf2svg-outlined-text";
+
 // SVG path data (as MuPDF writes glyphs) -> list of absolute [cmd, ...points], cubic only.
 function parsePathData(d) {
   const tok = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) || [];
@@ -83,7 +85,13 @@ export function outlinedDevice(mupdf, dev, families, rect) {
     const parts = spans(text);
     if (!parts.some((s) => families.has(familyOf(s)))) return asText(text);
     for (const s of parts) {
-      if (families.has(familyOf(s))) { const p = outlineOf(s, ctm); asPath(p); p.destroy?.(); }
+      if (families.has(familyOf(s))) {
+        // Marked as a layer, so the outlines can be told apart from other shapes later (see
+        // OUTLINED_TEXT_LAYER in index.html, which turns the mark into class="glyph").
+        const p = outlineOf(s, ctm);
+        dev.beginLayer(OUTLINED_TEXT_LAYER); asPath(p); dev.endLayer();
+        p.destroy?.();
+      }
       else asText(s.text);
       s.text.destroy?.();
     }

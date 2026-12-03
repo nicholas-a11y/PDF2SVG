@@ -6,6 +6,7 @@
 <title>PDF to SVG</title>
 <meta name="description" content="Turn a PDF into an SVG for laser software, at true size in millimetres. Keeps text, photos and colour fades. Runs in your browser; your file isn't uploaded.">
 <script src="vendor/paper-core-0.12.18.min.js" defer></script>
+<script src="vendor/paperjs-offset-2.2.2.min.js" defer></script>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -64,7 +65,7 @@
   #lbOpts { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
   #lbOpts[hidden] { display: none; }
   #lbOpts .fmt { display: flex; align-items: center; gap: 14px; padding: 12px 16px; cursor: pointer; }
-  #lbOpts .fmt b { font-size: 16px; }
+  #lbOpts .fmt b { font-size: 16px; color: var(--ink); }
   #lbOpts .fmt span { display: block; color: var(--muted); font-size: 13.5px; }
   #lbOpts .switch { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 99px;
                     background: var(--line); position: relative; cursor: pointer; transition: background .15s; }
@@ -72,9 +73,13 @@
                            border-radius: 50%; background: #fff; transition: left .15s; }
   #lbOpts .switch:checked { background: #c2410c; }
   #lbOpts .switch:checked::after { left: 21px; }
-  #lbOpts .cols { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+  #lbOpts .cols { display: grid; grid-template-columns: 1fr 1.1fr 1fr; border-top: 1px solid var(--line); }
+  #lbOpts .col label.pick { grid-template-columns: 1fr; gap: 3px; }
+  #lbOpts select { font: inherit; font-size: 13px; padding: 3px 4px; border-radius: 6px; border: 1px solid var(--line);
+                   background: var(--bg); color: var(--ink); }
   #lbOpts .col { padding: 10px 14px 12px; display: grid; gap: 9px; align-content: start; }
   #lbOpts .col + .col { border-left: 1px solid var(--line); }
+  #lbOpts h4 + h4, #lbOpts label + h4 { margin-top: 6px; }
   #lbOpts h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
   #lbOpts .col label { display: grid; grid-template-columns: 20px 1fr; gap: 0 6px; font-size: 13.5px; cursor: pointer; }
   #lbOpts .col label input { margin: 3px 0 0; accent-color: #c2410c; }
@@ -106,8 +111,11 @@
     <label id="missingOpt" hidden title="Text in fonts that aren't installed on this computer becomes shapes, so it looks like the PDF. All other text stays editable."><input type="checkbox" id="optMissing"> Outline missing fonts</label>
     <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
+    <label title="Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave like the PDF shows them. Thinner lines stay lines, for cutting. Turn off to keep every line as a line (its width isn't kept)."><input type="checkbox" id="optStrokes"> Outline thick lines</label>
+    <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving the result matches what the PDF shows. Turn off to keep every shape whole, with overlaps."><input type="checkbox" id="optKnockout"> Cut covered areas out of fills</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
     <input type="checkbox" id="optLbrn2" hidden> <!-- shown inside LightBurn, in #lbOpts -->
+    <input type="checkbox" id="optOrder" hidden> <!-- project only: in #lbOpts -->
     <label id="autoOpt" title="Saves the SVG as soon as it's ready. When off, download it from the result."><input type="checkbox" id="optAuto"> Download automatically</label>
   </div>
 
@@ -139,13 +147,27 @@
         <label title="Each dash becomes its own line, so it cuts as a dash. Off: a dashed line is one line, which cuts solid.">
           <span data-opt="optDash"></span><span>Split dashed lines into dashes</span>
           <small>Each dash cuts as a dash. Off: a dashed line is one solid line.</small></label>
+        <label title="Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave like the PDF shows them. Thinner lines stay lines, for cutting. Off: every line is a line, and its width isn't kept.">
+          <span data-opt="optStrokes"></span><span>Outline thick lines</span>
+          <small>Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines.</small></label>
+        <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving matches what the PDF shows. Text you edit later keeps the old cut-out. Off: every shape stays whole, and overlaps are engraved twice.">
+          <span data-opt="optKnockout"></span><span>Cut covered areas out of fills</span>
+          <small>What's on top is cut out of the fills below, so overlaps aren't engraved twice.</small></label>
         <label data-svg-title="A thin rectangle around each page, to line the design up on your material. In an SVG it is blue, so it lands on layer C14, which is cut unless you turn that layer off. It isn&#39;t part of the PDF."
           data-svg-small="A rectangle around each page, in blue (layer C14), to line the design up. Turn C14 off so it isn&#39;t cut."
           title="A thin rectangle around each page, to line the design up on your material. In a project it goes on tool layer T2, so it isn't cut. It isn't part of the PDF.">
           <span data-opt="optOutline"></span><span>Add page outlines</span>
           <small>A rectangle around each page, on a tool layer (not cut), to line the design up.</small></label>
       </div>
-      <div class="col"><h4>Download</h4>
+      <div class="col"><h4>Layers</h4>
+        <label data-proj title="LightBurn draws layers further down the Cuts/Layers list on top, and outputs them later. This orders the project's layers so that what's on top in the PDF is on top in LightBurn. A layer that is both above and below another follows the larger overlap. It applies when you choose Open in LightBurn's prompt: Import keeps your project's layer order (by layer number in a new project). To keep text on top when importing, choose a high-numbered Text layer.">
+          <span data-opt="optOrder"></span><span>Order layers like the PDF</span>
+          <small>What's on top in the PDF is on top in LightBurn, when you choose Open (Import keeps your order).</small></label>
+        <label data-proj class="pick" title="The layer for all text, both editable text and text drawn as shapes. By colour: each text colour goes to its nearest layer, like other shapes. When importing into a new project, higher-numbered layers are drawn on top, so a high number keeps text above filled shapes.">
+          <span>Text layer</span><select id="optTextLayer"><option value="">By colour</option></select></label>
+        <label data-proj class="pick" title="The layer for all photos and other images.">
+          <span>Images layer</span><select id="optImageLayer"></select></label>
+        <h4>Download</h4>
         <label title="Imports each result into LightBurn as soon as it's ready. A result with a warning waits, so you can read the warning first. Off: import from the result.">
           <span data-opt="optAuto"></span><span>Import automatically</span>
           <small>Imports each result as soon as it's ready. A result with a warning waits for you.</small></label>
@@ -172,11 +194,12 @@
 </main>
 
 <script type="module">
-import { bakeGeometry } from "./flatten.js";
-import { svgToLbrn2 } from "./lbrn2.js";
-import { outlinedDevice } from "./outline-fonts.js";
+import { bakeGeometry, applyEdits } from "./flatten.js";
+import { svgToLbrn2, PALETTE_HEX } from "./lbrn2.js";
+import { outlinedDevice, OUTLINED_TEXT_LAYER } from "./outline-fonts.js";
 const MUPDF_URL = "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js";
 const PT_TO_MM = 25.4 / 72;
+const OUTLINE_STROKE_MM = 0.2; // "Outline thick lines": thinner lines stay lines
 
 const $ = (id) => document.getElementById(id);
 const drop = $("drop"), input = $("file"), statusEl = $("status"), results = $("results");
@@ -189,8 +212,8 @@ $("optAuto").checked = IN_LIGHTBURN;
 // Settings that suit each file type, applied inside LightBurn when the type is switched: a project
 // keeps text editable (outlining fonts that aren't installed), an SVG gets text as shapes.
 const PRESETS = {
-  lbrn2: { optText: false, optMissing: true, optReflow: true, optClip: true, optDash: true, optOutline: false },
-  svg: { optText: true, optMissing: false, optReflow: true, optClip: true, optDash: true, optOutline: false },
+  lbrn2: { optText: false, optMissing: true, optReflow: true, optClip: true, optDash: true, optStrokes: false, optKnockout: false, optOutline: false, optOrder: true },
+  svg: { optText: true, optMissing: false, optReflow: true, optClip: true, optDash: true, optStrokes: false, optKnockout: false, optOutline: false, optOrder: true },
 };
 const applyPreset = (p) => { for (const [id, on] of Object.entries(p)) $(id).checked = on; };
 if (IN_LIGHTBURN) {
@@ -198,6 +221,11 @@ if (IN_LIGHTBURN) {
   // and listeners carry over.
   for (const slot of document.querySelectorAll("#lbOpts [data-opt]")) slot.replaceWith($(slot.dataset.opt));
   Object.assign($("optLbrn2"), { className: "switch", hidden: false });
+  $("optOrder").hidden = false;
+  // The layer pickers: each layer with its colour.
+  for (const sel of [$("optTextLayer"), $("optImageLayer")])
+    PALETTE_HEX.forEach((hex, i) => sel.append(Object.assign(document.createElement("option"),
+      { value: i, textContent: `■ C${String(i).padStart(2, "0")}`, style: `color:#${hex}` })));
   document.querySelector(".opts").hidden = true;
   $("lbOpts").hidden = false;
   $("optLbrn2").checked = true;
@@ -231,13 +259,31 @@ function fixUnits(svg) {
       ` ${attr}="${+(parseFloat(v) * PT_TO_MM).toFixed(4)}mm"`));
 }
 
+// Text outlined by "Outline missing fonts" comes wrapped in a marker layer (see outline-fonts.js):
+// drop the wrapper and mark its shapes as glyphs, like the glyphs of text drawn as shapes.
+function markOutlinedText(svg) {
+  const open = `<g inkscape:groupmode="layer" inkscape:label="${OUTLINED_TEXT_LAYER}">`;
+  let out = "", at = 0;
+  for (let i = svg.indexOf(open); i >= 0; i = svg.indexOf(open, at)) {
+    const end = svg.indexOf("</g>", i);
+    out += svg.slice(at, i) + svg.slice(i + open.length, end).replace(/^\n/, "").replace(/<path\b/g, '<path class="glyph"');
+    at = end + "</g>".length;
+    if (svg[at] === "\n") at++;
+  }
+  return out + svg.slice(at);
+}
+
 // Replace each <use href="#id"> that points at a plain <path> (glyphs, in <defs>) or an <image>
 // (MuPDF writes a repeated image once and <use>s it again) with a copy of that element.
 // Not every importer resolves <use>, and each image copy needs its own clip (see flatten.js),
 // so this makes the file safe to import anywhere.
 function expandUses(svg) {
+  svg = markOutlinedText(svg);
   const defs = new Map();
-  for (const m of svg.matchAll(/<path id="([^"]+)" d="([^"]*)"\s*\/>/g)) defs.set(m[1], `<path d="${m[2]}"`);
+  // Glyphs (MuPDF names them font_N_N) are marked class="glyph", so text drawn as shapes can still
+  // be told apart from other shapes (for the project file's text layer, and for knockout).
+  for (const m of svg.matchAll(/<path id="([^"]+)" d="([^"]*)"\s*\/>/g))
+    defs.set(m[1], `<path${/^font_/.test(m[1]) ? ' class="glyph"' : ""} d="${m[2]}"`);
   for (const m of svg.matchAll(/<image id="([^"]+)"([^>]*?)\s*\/>/g)) defs.set(m[1], `<image${m[2]}`);
   if (!defs.size) return svg;
   const used = new Set();
@@ -521,7 +567,8 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes 
 // masks and page outlines go on a tool layer.
 function makeProject(name, svg) {
   try {
-    const text = svgToLbrn2(svg);
+    const layer = (id) => ($(id).value === "" ? null : +$(id).value);
+    const text = svgToLbrn2(svg, { orderLayers: $("optOrder").checked, textLayer: layer("optTextLayer"), imageLayer: layer("optImageLayer") ?? 0 });
     const blob = new Blob([text], { type: "application/octet-stream" });
     return { name, blob, shapes: (text.match(/<Shape Type="(?!Group)/g) || []).length };
   } catch (err) {
@@ -555,22 +602,36 @@ async function convertFile(file, auto) {
       missing = missingFonts(r.svg);
     }
     let { svg, pages, width, height, boxes } = r;
+    const notes = []; // shown on the result: { text, title }
     if (!textAsPath && $("optReflow").checked) svg = flowText(svg);
-    if (clip || dashes) {
-      setStatus(`Converting ${file.name}: cutting clipped and dashed lines…`);
+    const outlineStrokes = $("optStrokes").checked ? OUTLINE_STROKE_MM : 0, knockout = $("optKnockout").checked;
+    if (clip || dashes || outlineStrokes || knockout) {
+      setStatus(`Converting ${file.name}: ${knockout ? "cutting covered areas out of fills" : "cutting clipped and dashed lines"}…`);
       await new Promise((r) => setTimeout(r));
-      svg = bakeGeometry(svg, { clip, dashes });
+      const opts = { clip, dashes, outlineStrokes };
+      if (knockout && !textAsPath) {
+        // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
+        // shapes, then make the same cuts here.
+        const asShapes = expandUses(fixUnits(docToSvg(doc, true, clip).svg));
+        const { edits } = bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true });
+        svg = bakeGeometry(svg, opts);
+        const cut = applyEdits(svg, edits);
+        if (cut) svg = cut;
+        else notes.push({ text: "Text couldn't be cut out of the fills below it; other shapes were.",
+          title: "The drawing with text as shapes didn't line up with this one, so only shapes and images cut into the fills." });
+        if (!cut) svg = bakeGeometry(svg, { clip: false, dashes: false, knockout: true });
+      } else svg = bakeGeometry(svg, { ...opts, knockout });
     }
     if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
     // A result with warnings isn't saved automatically, and automatic saving is switched off, so
     // the warnings can be read first.
     const warnings = fontWarnings(missing);
-    const notes = outlinedFonts.length ? [{
+    if (outlinedFonts.length) notes.unshift({
       text: `Outlined because not installed: ${outlinedFonts.join(", ")}.`,
       title: "These fonts aren't on this computer, so their text was turned into shapes that look like the PDF "
         + "(\"Outline missing fonts\" is on). It can't be retyped. All other text is still editable.",
-    }] : [];
+    });
     if (auto && warnings.length && $("optAuto").checked) { $("optAuto").checked = false; autoStopped = true; }
     auto = auto && !warnings.length && $("optAuto").checked;
     const result = addCard({
@@ -630,7 +691,8 @@ function convertAll(getPdfs, auto) {
   return chain;
 }
 
-for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "optOutline", "optLbrn2"])
+for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "optStrokes", "optKnockout", "optOutline", "optLbrn2",
+  "optOrder", "optTextLayer", "optImageLayer"])
   $(id).addEventListener("change", rebuild);
 
 // "Reflow text" and "Outline missing fonts" only apply to editable text: hidden when outlines are on
@@ -661,6 +723,12 @@ const syncFormatText = () => {
     label.dataset.lbrn2Small ??= small.textContent;
     label.title = label.dataset[fmt + "Title"];
     small.textContent = label.dataset[fmt + "Small"] ?? label.dataset.lbrn2Small;
+  }
+  // Settings that only apply to the project file are dimmed without one.
+  for (const label of document.querySelectorAll("#lbOpts [data-proj]")) {
+    label.classList.toggle("off", fmt === "svg");
+    const box = label.querySelector("input, select"); // checkboxes are only moved here inside LightBurn
+    if (box) box.disabled = fmt === "svg";
   }
 };
 $("optLbrn2").addEventListener("change", () => {

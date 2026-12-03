@@ -30,16 +30,16 @@ const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/featu
 const input = await page.$("#file");
 
 // The card's SVG as a native project (test/out/<name>.lbrn2), with a few sanity checks.
-async function toLbrn2(name, { wantText = false } = {}) {
-  const res = await page.$eval(".card img", async (img) => {
+async function toLbrn2(name, { wantText = false, opts = {} } = {}) {
+  const res = await page.$eval(".card img", async (img, opts) => {
     const svg = await fetch(img.src).then((r) => r.text());
-    const text = window.__toLbrn2(svg);
+    const text = window.__toLbrn2(svg, opts);
     const doc = new DOMParser().parseFromString(text, "application/xml");
     const bad = doc.querySelector("parsererror");
     const count = (sel) => doc.querySelectorAll(sel).length;
     return { text, error: bad && bad.textContent, shapes: count("Shape"), texts: count('Shape[Type="Text"]'),
       bitmaps: count('Shape[Type="Bitmap"]'), masks: count("Shape[MaskID]"), images: (svg.match(/<image\s/g) || []).length };
-  });
+  }, opts);
   fs.writeFileSync(path.join(outDir, name + ".lbrn2"), res.text);
   if (res.error) throw new Error(`${name}.lbrn2 isn't well-formed XML: ${res.error}`);
   if (!res.shapes) throw new Error(`${name}.lbrn2 has no shapes`);
@@ -135,6 +135,58 @@ if (!process.argv.slice(2).length) {
   if (!(await page.$eval("#optText", (e) => e.checked))) throw new Error("the second warning link should turn on Convert text to outlines");
   if (await page.$(".card .warn")) throw new Error("no warning expected with text as outlines");
   console.log(`missing fonts: warned (${warn.replace(/^⚠ /, "").slice(0, 70)}…), not saved; outlining just them keeps ${families.size} text fonts; both links work`);
+
+  // Project layers: order like the PDF, and text and images on chosen layers. features.pdf's
+  // annotation text (red, C02) is painted over its box (C08), so C02 must come later.
+  const lb = (name) => fs.readFileSync(path.join(outDir, name + ".lbrn2"), "utf8");
+  const priorities = (x) => Object.fromEntries([...x.matchAll(/<CutSetting type="\w+">\s*<index Value="(\d+)"\/>\s*<name Value="\w+"\/>\s*<priority Value="(\d+)"\/>/g)].map((m) => [+m[1], +m[2]]));
+  const editable = async (on) => { if ((await page.$eval("#optText", (e) => !e.checked)) !== on) await rebuilt(() => page.click("#optText")); };
+  await page.$eval("#optAuto", (e) => { e.checked = false; });
+  await page.$eval("#optMissing", (e) => { e.checked = false; });
+  await input.uploadFile(path.resolve(root, "test/features.pdf"));
+  await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
+  await editable(true);
+  await toLbrn2("features-ordered", { wantText: true, opts: { orderLayers: true } });
+  const pr = priorities(lb("features-ordered"));
+  if (!(pr[2] > pr[8])) throw new Error(`annotation text layer C02 should be above C08: ${JSON.stringify(pr)}`);
+  await toLbrn2("features-layers", { wantText: true, opts: { textLayer: 5, imageLayer: 7 } });
+  const fl = lb("features-layers");
+  if (/<Shape Type="Text" CutIndex="(?!5")/.test(fl)) throw new Error("all text should be on C05");
+  if (/<Shape Type="Bitmap" CutIndex="(?!7")/.test(fl)) throw new Error("all images should be on C07");
+  await editable(false); // text as shapes: glyph paths go to the text layer too
+  await toLbrn2("features-layers-outlined", { opts: { textLayer: 5 } });
+  const glyphs = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()).then((s) => (s.match(/class="glyph"/g) || []).length));
+  const onText = (lb("features-layers-outlined").match(/<Shape Type="Path" CutIndex="5"/g) || []).length;
+  if (!glyphs || onText < glyphs) throw new Error(`${glyphs} glyph paths, only ${onText} on the text layer`);
+  console.log(`layers: C02 (priority ${pr[2]}) above C08 (${pr[8]}); text on C05, images on C07; ${glyphs} glyph paths on the text layer`);
+
+  // Outline thick lines: lines 0.2 mm or wider become fills; 0.5 pt (0.18 mm) lines stay lines.
+  const widths = (s) => [...s.matchAll(/stroke-width="([^"]*)"/g)].map((m) => parseFloat(m[1]));
+  const before = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
+  const thick = await rebuilt(() => page.click("#optStrokes"));
+  const left = widths(thick);
+  if (left.some((w) => w * 25.4 / 72 >= 0.2)) throw new Error(`lines 0.2 mm or wider should be outlined, found widths ${left}`);
+  if (!left.length) throw new Error("thin lines should stay lines");
+  if ((thick.match(/<path\b/g) || []).length < (before.match(/<path\b/g) || []).length) throw new Error("outlining lost paths");
+  fs.writeFileSync(path.join(outDir, "features-strokes.svg"), thick);
+  await toLbrn2("features-strokes");
+  console.log(`thick lines: ${widths(before).length - left.length} outlined, ${left.length} thin lines kept`);
+  await rebuilt(() => page.click("#optStrokes"));
+
+  // Knockout: the red square under the see-through blue one, and fills under text, get holes. With
+  // text editable too, the cuts are carried over from the drawing with text as shapes.
+  const evenodd = (s) => (s.match(/fill-rule="evenodd"/g) || []).length;
+  const plain = evenodd(await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text())));
+  const cutOutlined = await rebuilt(() => page.click("#optKnockout"));
+  await editable(true);
+  const cutText = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
+  if (await page.$(".card .note")) throw new Error("knockout with editable text shouldn't need a fallback note: " + await page.$eval(".card .note", (e) => e.textContent));
+  if (!(evenodd(cutOutlined) > plain && evenodd(cutText) > plain)) throw new Error(`knockout should cut shapes: ${plain} -> ${evenodd(cutOutlined)} (outlined), ${evenodd(cutText)} (editable)`);
+  if (evenodd(cutText) !== evenodd(cutOutlined)) throw new Error(`editable text should get the same cuts: ${evenodd(cutText)} vs ${evenodd(cutOutlined)}`);
+  fs.writeFileSync(path.join(outDir, "features-knockout.svg"), cutText);
+  await toLbrn2("features-knockout", { wantText: true });
+  console.log(`knockout: ${evenodd(cutText) - plain} shapes cut, the same with text editable`);
+  await rebuilt(() => page.click("#optKnockout"));
 }
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();

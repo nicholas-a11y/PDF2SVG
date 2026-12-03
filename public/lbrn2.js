@@ -11,10 +11,11 @@ const MM_PER_PX = 25.4 / 96; // an image's native size: its pixels at 96 per inc
 const T1 = 30, T2 = 31;
 
 // The colour of each layer C00-C29, in index order.
-const PALETTE = ["000000", "0000ff", "ff0000", "00e000", "d0d000", "ff8000", "00e0e0", "ff00ff",
+export const PALETTE_HEX = ["000000", "0000ff", "ff0000", "00e000", "d0d000", "ff8000", "00e0e0", "ff00ff",
   "b4b4b4", "0000a0", "a00000", "00a000", "a0a000", "c08000", "00a0ff", "a000a0", "808080", "7d87b9",
   "bb7784", "4a6fe3", "d33f6a", "8cd78c", "f0b98d", "f6c4e1", "fa9ed4", "500a78", "b45a00", "004754",
-  "86fa88", "ffdb66"].map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
+  "86fa88", "ffdb66"];
+const PALETTE = PALETTE_HEX.map((h) => [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)));
 
 // Each distinct colour gets its own layer: the nearest colour layer that no earlier colour has taken
 // (the way an SVG import assigns them, so both land on the same layers in the usual cases). Once all
@@ -86,7 +87,12 @@ function imageSize(bytes) {
 
 // ---------- the converter ----------
 
-export function svgToLbrn2(svgText) {
+// Options:
+//   orderLayers: give each layer a priority so that layers drawn later in the PDF are on top, as
+//     LightBurn stacks overlapping shapes by layer priority (and outputs them in that order).
+//   textLayer: put all text (editable, and drawn as shapes) on this layer instead of by colour.
+//   imageLayer: the layer for images.
+export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, imageLayer = 0 } = {}) {
   const P = window.paper;
   P.setup(new P.Size(1, 1)); // headless Paper project, used only to read path data
 
@@ -112,6 +118,15 @@ export function svgToLbrn2(svgText) {
       vectorLayers.set(i, { filled: (l ? l.filled : true) && filled });
     };
     const shapes = [];
+    // What's drawn where, in paint order, for orderLayers: { key, box (screen) }. key is the Cuts/Layers
+    // row ("v2" vector layer C02, "i0" images on C00). Every shape counts as hiding what's beneath it, as
+    // the receiving project decides whether a layer is drawn filled (its Fill or Line mode).
+    const painted = [];
+    const paint = (key, el) => {
+      if (!orderLayers) return;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 || r.height > 0) painted.push({ key, x0: r.left, x1: r.right, y0: r.top, y1: r.bottom });
+    };
     const images = new Map(); // base64 -> SourceHash
     let nextId = 0;
 
@@ -186,8 +201,9 @@ export function svgToLbrn2(svgText) {
         const m0 = matrixOf(el), xf = mul(m0, [sx * k, 0, 0, sy * k, x + w / 2, y + h / 2]);
         let hash = images.get(data), first = false;
         if (hash === undefined) { images.set(data, (hash = images.size)); first = true; }
-        const layer = 0;
+        const layer = imageLayer;
         imageLayers.add(layer);
+        paint("i" + layer, el);
         const bitmap = (pad, ids) => `${pad}<Shape Type="Bitmap" CutIndex="${layer}"${ids} W="${num(px.width * MM_PER_PX)}" H="${num(px.height * MM_PER_PX)}"`
           + ` Gamma="1" Contrast="0" Brightness="0" EnhanceAmount="0" EnhanceRadius="0" EnhanceDenoise="0" File="" SourceHash="${hash}"`
           + `${first ? ` Data="${data}"` : ""}>${xform(xf)}</Shape>\n`;
@@ -217,8 +233,9 @@ export function svgToLbrn2(svgText) {
           const st = getComputedStyle(span);
           const colour = parseColour(st.fill) || parseColour(st.stroke);
           if (!colour || hidden(st)) continue;
-          const layer = pick(colour);
+          const layer = textLayer ?? pick(colour);
           useLayer(layer, true);
+          paint("v" + layer, span);
           const xs = span.x.baseVal, ys = span.y.baseVal;
           const ox = xs.numberOfItems ? xs.getItem(0).value : 0, oy = ys.numberOfItems ? ys.getItem(0).value : 0;
           const size = parseFloat(st.fontSize) || 12;
@@ -254,15 +271,19 @@ export function svgToLbrn2(svgText) {
       const stroke = parseColour(style.stroke), fill = parseColour(style.fill);
       if (!stroke && !fill) continue;
       const outline = !!el.closest("#page-outlines");
-      const layer = outline ? T2 : pick(stroke || fill);
+      const glyph = el.classList.contains("glyph");
+      const layer = outline ? T2 : glyph && textLayer !== null ? textLayer : pick(stroke || fill);
       const s = pathShape(pathData(el), matrixOf(el), layer);
       if (!s) continue;
       useLayer(layer, !stroke && !outline);
+      if (!outline) paint("v" + layer, el);
       shapes.push(s);
     }
 
+    const priority = orderLayers ? layerPriorities(painted, [...vectorLayers.keys()], [...imageLayers]) : null;
     const name = (i) => (i === T1 ? "T1" : i === T2 ? "T2" : `C${String(i).padStart(2, "0")}`);
-    const setting = (tag, type, i) => `    <${tag} type="${type}">\n        <index Value="${i}"/>\n        <name Value="${name(i)}"/>\n    </${tag}>\n`;
+    const setting = (tag, type, i) => `    <${tag} type="${type}">\n        <index Value="${i}"/>\n        <name Value="${name(i)}"/>\n`
+      + (priority ? `        <priority Value="${priority.get((tag === "CutSetting" ? "v" : "i") + i)}"/>\n` : "") + `    </${tag}>\n`;
     return `<?xml version="1.0" encoding="UTF-8"?>\n<LightBurnProject AppVersion="2.2.02" FormatVersion="1">\n`
       + [...vectorLayers].sort((a, b) => a[0] - b[0])
         .map(([i, l]) => setting("CutSetting", i >= T1 ? "Tool" : l.filled ? "Scan" : "Cut", i)).join("")
@@ -273,4 +294,50 @@ export function svgToLbrn2(svgText) {
     host.remove();
     P.project.remove();
   }
+}
+
+// Layer priorities that stack the layers the way the PDF paints them: where a shape overlaps one
+// on another row that was painted earlier and hides what's beneath it (a fill or an image), the
+// later row should be on top, i.e. have the higher priority. Overlaps are weighed by area; when rows
+// are both above and below each other, the heavier side wins (a priority is per layer, not per
+// shape). Rows with nothing to decide keep LightBurn's usual order: vector layers by number, then
+// images, with the tool layers T1 and T2 last.
+function layerPriorities(painted, vectorKeys, imageKeys) {
+  const tool = (i) => i >= 30;
+  const rows = [...vectorKeys.filter((i) => !tool(i)).sort((a, b) => a - b).map((i) => "v" + i),
+    ...imageKeys.sort((a, b) => a - b).map((i) => "i" + i)];
+  const rank = new Map(rows.map((k, i) => [k, i]));
+  // weight["a>b"]: area where a is painted over b
+  const weight = new Map();
+  const order = painted.map((_, i) => i).sort((a, b) => painted[a].x0 - painted[b].x0);
+  for (let n = 0; n < order.length; n++) {
+    const A = painted[order[n]];
+    for (let m = n + 1; m < order.length && painted[order[m]].x0 < A.x1; m++) {
+      const B = painted[order[m]];
+      if (A.key === B.key) continue;
+      const dx = Math.min(A.x1, B.x1) - B.x0, dy = Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0);
+      if (!(dx > 0 && dy > 0)) continue;
+      const w = dx * dy;
+      const [lower, upper] = order[n] < order[m] ? [A, B] : [B, A];
+      const k = upper.key + ">" + lower.key;
+      weight.set(k, (weight.get(k) || 0) + w);
+    }
+  }
+  // Keep the heavier direction of each pair; add the edges heaviest first, skipping any that would
+  // make a cycle. Then sort topologically, taking the usual order where there's a choice.
+  const below = new Map(rows.map((k) => [k, new Set()])); // below.get(a): rows that must be under a
+  const reaches = (from, to, seen = new Set()) => from === to
+    || [...below.get(from)].some((n) => !seen.has(n) && (seen.add(n), reaches(n, to, seen)));
+  const edges = [...weight].map(([k, w]) => { const [a, b] = k.split(">"); return { a, b, w: w - (weight.get(b + ">" + a) || 0) }; })
+    .filter((e) => e.w > 0 && below.has(e.a) && below.has(e.b)).sort((x, y) => y.w - x.w);
+  for (const { a, b } of edges) if (!reaches(b, a)) below.get(a).add(b);
+  const out = [], done = new Set();
+  while (out.length < rows.length) {
+    const next = rows.filter((k) => !done.has(k) && [...below.get(k)].every((b) => done.has(b)))
+      .sort((x, y) => rank.get(x) - rank.get(y))[0];
+    out.push(next); done.add(next);
+  }
+  const priority = new Map(out.map((k, i) => [k, i]));
+  for (const i of vectorKeys.filter(tool).sort((a, b) => a - b)) priority.set("v" + i, priority.size);
+  return priority;
 }
