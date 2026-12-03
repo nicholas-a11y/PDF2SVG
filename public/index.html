@@ -37,7 +37,7 @@
   #drop span { color: var(--muted); }
   .opts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 2px 0; color: var(--muted); font-size: 14px; }
   .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
-  .opts label[hidden] { display: none; }
+  .opts label[hidden], .opts[hidden] { display: none; }
   #status { margin: 20px 2px 0; min-height: 1.5em; }
   #status.err { color: var(--err); }
   #results { display: grid; gap: 12px; margin-top: 12px; }
@@ -52,10 +52,39 @@
   .card .warn { color: var(--warn); font-size: 14px; margin: 4px 0; }
   .card .note { color: var(--muted); font-size: 14px; margin: 4px 0; }
   .card a { color: var(--accent); font-size: 14px; }
+  .card.has-btn { grid-template-columns: 120px 1fr auto; }
+  .card .act { text-align: center; }
+  .card .btn { background: #c2410c; color: #fff; border: 0; border-radius: 8px; padding: 11px 20px;
+               font: 600 16px system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; white-space: nowrap; }
+  .card .btn:hover { background: #9a3412; }
+  .card .btn.sec { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+  .card .btn.sec:hover { border-color: var(--accent); }
+  .card .done { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  /* Options as laid out inside LightBurn: the file type first, then three columns. */
+  #lbOpts { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
+  #lbOpts[hidden] { display: none; }
+  #lbOpts .fmt { display: flex; align-items: center; gap: 14px; padding: 12px 16px; cursor: pointer; }
+  #lbOpts .fmt b { font-size: 16px; }
+  #lbOpts .fmt span { display: block; color: var(--muted); font-size: 13.5px; }
+  #lbOpts .switch { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 99px;
+                    background: var(--line); position: relative; cursor: pointer; transition: background .15s; }
+  #lbOpts .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px;
+                           border-radius: 50%; background: #fff; transition: left .15s; }
+  #lbOpts .switch:checked { background: #c2410c; }
+  #lbOpts .switch:checked::after { left: 21px; }
+  #lbOpts .cols { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+  #lbOpts .col { padding: 10px 14px 12px; display: grid; gap: 9px; align-content: start; }
+  #lbOpts .col + .col { border-left: 1px solid var(--line); }
+  #lbOpts h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+  #lbOpts .col label { display: grid; grid-template-columns: 20px 1fr; gap: 0 6px; font-size: 13.5px; cursor: pointer; }
+  #lbOpts .col label input { margin: 3px 0 0; accent-color: #c2410c; }
+  #lbOpts .col label small { grid-column: 2; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+  #lbOpts .col label.off { opacity: .45; cursor: default; }
+  @media (max-width: 600px) { #lbOpts .cols { grid-template-columns: 1fr; } #lbOpts .col + .col { border-left: 0; border-top: 1px solid var(--line); } }
   footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
   footer p { margin: 0 0 8px; }
-  @media (max-width: 480px) { .card { grid-template-columns: 1fr; } .thumb { width: 100%; aspect-ratio: 16/9; } }
+  @media (max-width: 480px) { .card, .card.has-btn { grid-template-columns: 1fr; } .thumb { width: 100%; aspect-ratio: 16/9; } }
 </style>
 </head>
 <body>
@@ -78,8 +107,47 @@
     <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
-    <label id="lbrn2Opt" hidden title="Also makes a LightBurn project (.lbrn2): editable text keeps its bold and italic, cropped photos get masks and page outlines go on a tool layer. With Download automatically on, the project is imported instead of the SVG."><input type="checkbox" id="optLbrn2"> Convert to lbrn2</label>
+    <input type="checkbox" id="optLbrn2" hidden> <!-- shown inside LightBurn, in #lbOpts -->
     <label id="autoOpt" title="Saves the SVG as soon as it's ready. When off, download it from the result."><input type="checkbox" id="optAuto"> Download automatically</label>
+  </div>
+
+  <!-- Inside LightBurn the same options, laid out with explanations. The checkboxes above are moved
+       into the slots ([data-opt]); "Keep text editable" is the reverse of "Convert text to outlines". -->
+  <div id="lbOpts" hidden>
+    <label class="fmt" title="On: each PDF becomes a LightBurn project with editable text, photo masks and colour layers. Off: an SVG, with text as shapes. Switching resets the settings below to suit the file type.">
+      <span data-opt="optLbrn2"></span>
+      <span><b>Import as LightBurn project (.lbrn2)</b>
+        <span>Editable text keeps its font, bold and italic; cropped photos get masks; colours go on matching layers. Off: imports an SVG.</span></span>
+    </label>
+    <div class="cols">
+      <div class="col"><h4>Text</h4>
+        <label title="Text stays text you can retype in LightBurn, with its font, bold and italic. It needs the PDF's fonts installed on this computer. Off: all text becomes shapes that look exactly like the PDF.">
+          <input type="checkbox" id="optEditable"><span>Keep text editable</span>
+          <small>Text you can retype. Needs the PDF's fonts installed. Off: text becomes exact shapes.</small></label>
+        <label data-dep title="Text in fonts that aren't installed on this computer becomes shapes, so it looks like the PDF. All other text stays editable.">
+          <span data-opt="optMissing"></span><span>Outline missing fonts</span>
+          <small>Text in fonts this computer doesn't have becomes shapes; the rest stays editable.</small></label>
+        <label data-dep title="Each line keeps one start position, so words flow normally when you edit them. Off: every letter stays exactly where the PDF puts it.">
+          <span data-opt="optReflow"></span><span>Reflow text</span>
+          <small>Each line flows normally as you edit it. Off: every letter stays where the PDF put it.</small></label>
+      </div>
+      <div class="col"><h4>Graphics</h4>
+        <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Off: everything in the PDF, including hidden parts.">
+          <span data-opt="optClip"></span><span>Crop hidden and off-page artwork</span>
+          <small>Keeps only what the PDF shows. Photos cropped to a shape stay cropped.</small></label>
+        <label title="Each dash becomes its own line, so it cuts as a dash. Off: a dashed line is one line, which cuts solid.">
+          <span data-opt="optDash"></span><span>Split dashed lines into dashes</span>
+          <small>Each dash cuts as a dash. Off: a dashed line is one solid line.</small></label>
+        <label title="A thin rectangle around each page, to line the design up on your material. In a project it goes on tool layer T2, so it isn't cut. It isn't part of the PDF.">
+          <span data-opt="optOutline"></span><span>Add page outlines</span>
+          <small>A rectangle around each page, on a tool layer (not cut), to line the design up.</small></label>
+      </div>
+      <div class="col"><h4>Download</h4>
+        <label title="Imports each result into LightBurn as soon as it's ready. A result with a warning waits, so you can read the warning first. Off: import from the result.">
+          <span data-opt="optAuto"></span><span>Import automatically</span>
+          <small>Imports each result as soon as it's ready. A result with a warning waits for you.</small></label>
+      </div>
+    </div>
   </div>
 
   <div id="status">Loading converter… (about 10 MB the first time, then cached)</div>
@@ -115,12 +183,22 @@ const drop = $("drop"), input = $("file"), statusEl = $("status"), results = $("
 // in the system browser (where a new-window link goes) instead of importing it.
 const IN_LIGHTBURN = /QtWebEngine/.test(navigator.userAgent);
 $("optAuto").checked = IN_LIGHTBURN;
+// Settings that suit each file type, applied inside LightBurn when the type is switched: a project
+// keeps text editable (outlining fonts that aren't installed), an SVG gets text as shapes.
+const PRESETS = {
+  lbrn2: { optText: false, optMissing: true, optReflow: true, optClip: true, optDash: true, optOutline: false },
+  svg: { optText: true, optMissing: false, optReflow: true, optClip: true, optDash: true, optOutline: false },
+};
+const applyPreset = (p) => { for (const [id, on] of Object.entries(p)) $(id).checked = on; };
 if (IN_LIGHTBURN) {
-  // Defaults there: editable text in a project file.
-  $("lbrn2Opt").hidden = false;
+  // The options panel laid out for LightBurn takes over the same checkboxes, so their ids, state
+  // and listeners carry over.
+  for (const slot of document.querySelectorAll("#lbOpts [data-opt]")) slot.replaceWith($(slot.dataset.opt));
+  Object.assign($("optLbrn2"), { className: "switch", hidden: false });
+  document.querySelector(".opts").hidden = true;
+  $("lbOpts").hidden = false;
   $("optLbrn2").checked = true;
-  $("optText").checked = false;
-  $("autoOpt").title = "Imports the result as soon as it's ready: the lbrn2 project when Convert to lbrn2 is on, otherwise the SVG. When off, import it from the result.";
+  applyPreset(PRESETS.lbrn2);
   const demo = $("demoLink");
   demo.removeAttribute("download");
   Object.assign(demo, { target: "_blank", rel: "noopener", title: "Opens in your web browser" });
@@ -316,9 +394,10 @@ function clearResults() {
   results.replaceChildren();
 }
 
-// A result card: preview, file name, details, warnings and a download link.
+// A result card: preview, file name, details, warnings and a download button. `secondary` draws the
+// button outlined (the other file type, when there are two); `done` is shown under it.
 // Each warning is { text, title?, actions?: [{ label, run, title? }] }; each note is { text, title? }.
-function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false, warnings = [], notes = [] }) {
+function makeCard({ name, previewUrl, meta, button, secondary = false, done = "", onDownload, error = false, warnings = [], notes = [] }) {
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
@@ -326,7 +405,7 @@ function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false,
     <div>
       <div class="name"></div>
       <div class="meta"></div>
-      <a href="#" class="dl"></a>
+      <span class="dl"></span>
     </div>`;
   card.querySelector("img").src = previewUrl;
   card.querySelector(".name").textContent = name;
@@ -342,11 +421,16 @@ function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false,
     card.querySelector(".dl").before(div);
   }
   for (const n of notes) card.querySelector(".dl").before(Object.assign(document.createElement("div"), { className: "note", textContent: n.text, title: n.title ?? "" }));
-  const link = card.querySelector(".dl");
+  card.querySelector(".dl").remove();
   if (onDownload) {
-    link.textContent = linkText;
-    link.addEventListener("click", (e) => { e.preventDefault(); onDownload(); });
-  } else link.remove();
+    const act = Object.assign(document.createElement("div"), { className: "act" });
+    const btn = Object.assign(document.createElement("button"), { type: "button", className: "btn dl" + (secondary ? " sec" : ""), textContent: button });
+    btn.addEventListener("click", onDownload);
+    act.append(btn);
+    if (done) act.append(Object.assign(document.createElement("div"), { className: "done", textContent: done }));
+    card.append(act);
+    card.classList.add("has-btn");
+  }
   return card;
 }
 
@@ -408,11 +492,13 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes 
   previewUrls.add(url);
   const size = `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm`;
   const project = IN_LIGHTBURN && $("optLbrn2").checked ? makeProject(name.replace(/\.svg$/i, ".lbrn2"), svg) : null;
-  const verb = IN_LIGHTBURN ? "Import" : "Download"; // inside LightBurn every download is an import
+  // Inside LightBurn every download is an import. The file saved automatically is marked as such.
+  const verb = IN_LIGHTBURN ? "Import" : "Download";
+  const done = IN_LIGHTBURN ? "Imported ✓" : "Downloaded ✓";
   const card = makeCard({
     name, previewUrl: url,
     meta: (pages > 1 ? `${pages} pages stacked  ·  ` : "") + `${size}  ·  ${pathCount} paths  ·  ${kb(blob.size)}`,
-    linkText: verb + (auto && !project ? " again" : ""),
+    button: `${verb} as .svg`, secondary: !!project, done: auto && !project ? done : "",
     onDownload: () => download(blob, name), warnings, notes,
   });
   results.prepend(card);
@@ -422,7 +508,7 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes 
     : makeCard({
       name: project.name, previewUrl: url,
       meta: `LightBurn project  ·  ${size}  ·  ${project.shapes} shapes  ·  ${kb(project.blob.size)}`,
-      linkText: verb + (auto ? " again" : ""),
+      button: `${verb} as .lbrn2`, done: auto ? done : "",
       onDownload: () => download(project.blob, project.name), warnings, notes,
     }));
   return project.error ? null : project;
@@ -528,7 +614,8 @@ function convertAll(getPdfs, auto) {
       let pages = 0;
       for (const f of pdfs) pages += await convertFile(f, auto);
       if (queued === 1) setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`
-        + (autoStopped ? ` "Download automatically" was switched off: read the warnings below, then ${IN_LIGHTBURN ? "import" : "download"} the result.` : ""));
+        + (autoStopped ? (IN_LIGHTBURN ? ` "Import automatically" was switched off: read the warnings below, then import the result.`
+          : ` "Download automatically" was switched off: read the warnings below, then download the result.`) : ""));
       if (queued === 1) autoStopped = false;
     } catch (e) {
       console.error(e);
@@ -543,9 +630,27 @@ function convertAll(getPdfs, auto) {
 for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "optOutline", "optLbrn2"])
   $(id).addEventListener("change", rebuild);
 
-// "Reflow text" only applies to editable text, so show it only when outlines are off.
-const syncReflow = () => { $("reflowOpt").hidden = $("missingOpt").hidden = $("optText").checked; };
+// "Reflow text" and "Outline missing fonts" only apply to editable text: hidden when outlines are on
+// (dimmed in the LightBurn panel, where "Keep text editable" is the reverse of "Convert text to outlines").
+const syncReflow = () => {
+  const outlines = $("optText").checked;
+  $("reflowOpt").hidden = $("missingOpt").hidden = outlines;
+  $("optEditable").checked = !outlines;
+  for (const label of document.querySelectorAll("#lbOpts [data-dep]")) {
+    label.classList.toggle("off", outlines);
+    const box = label.querySelector("input"); // only moved here inside LightBurn
+    if (box) box.disabled = outlines;
+  }
+};
 $("optText").addEventListener("change", syncReflow);
+$("optEditable").addEventListener("change", () => {
+  $("optText").checked = !$("optEditable").checked;
+  $("optText").dispatchEvent(new Event("change"));
+});
+// Switching the file type resets the settings to suit it (the change also rebuilds the result).
+$("optLbrn2").addEventListener("change", () => {
+  if (IN_LIGHTBURN) { applyPreset($("optLbrn2").checked ? PRESETS.lbrn2 : PRESETS.svg); syncReflow(); }
+});
 syncReflow();
 
 drop.addEventListener("click", () => input.click());

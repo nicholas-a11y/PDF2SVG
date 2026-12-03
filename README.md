@@ -43,42 +43,40 @@ Hover over an option, or a warning on a result, for a short explanation. If you 
 | **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and keeps photos cropped to their shape. Turn it off to get everything in the PDF, including hidden parts. |
 | **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
 | **Add page outlines** (off) | Draws a thin rectangle around each page, in its own colour, to help you position the design on your material. It isn't part of the PDF, so it's off unless you turn it on. |
-| **Convert to lbrn2** (off; shown only inside LightBurn) | Also makes a LightBurn project file (.lbrn2), shown as a second result. See [Using it inside LightBurn](#using-it-inside-lightburn). |
-| **Download automatically** (off; on when opened as a web tool in LightBurn) | Saves the result as soon as it's ready: the .lbrn2 project when "Convert to lbrn2" is on, otherwise the SVG. Otherwise, download it from the result. |
+| **Download automatically** (off) | Saves the SVG as soon as it's ready. Otherwise, click **Download as .svg** on the result. |
+
+Inside LightBurn the options look a little different: see [Using it inside LightBurn](#using-it-inside-lightburn).
 
 ## Using it inside LightBurn
 
 You can add the website to LightBurn as a web tool, from LightBurn's **Web Tools** menu. It then opens in a window inside LightBurn, and works a little differently there:
 
-- **Every download goes straight into your open project.** LightBurn imports it, so the result's link says **Import** instead of Download.
-- **The options start set for LightBurn:** "Convert to lbrn2" and "Download automatically" are on, and "Convert text to outlines" is off, so each converted PDF is imported as soon as it's ready as a project with editable text. If a font is missing, you're warned first (see below).
-- **"Convert to lbrn2" is available.** It makes a LightBurn project file as well as the SVG. With "Download automatically" on, the project file is imported instead of the SVG, and LightBurn asks whether to import it. Compared with the SVG, the project file:
-  - keeps **editable text** as LightBurn text, with its font, size, bold and italic;
-  - keeps **cropped photos** whole, with a mask on the T1 layer that shows only the visible part;
-  - puts **page outlines** on the T2 layer, so they help you line up the design but aren't sent to the laser;
-  - puts each colour on its own layer, matching the nearest LightBurn layer colour.
+- **Every download goes straight into your open project.** LightBurn imports it, so each result has an **Import as .lbrn2** or **Import as .svg** button.
+- **The options are laid out with a short explanation of each**, under one main switch.
+
+**Import as LightBurn project (.lbrn2)** (on) makes a LightBurn project file as well as the SVG, and imports that instead; LightBurn asks whether to import it. Compared with the SVG, the project file:
+
+- keeps **editable text** as LightBurn text, with its font, size, bold and italic;
+- keeps **cropped photos** whole, with a mask on the T1 layer that shows only the visible part;
+- puts **page outlines** on the T2 layer, so they help you line up the design but aren't sent to the laser;
+- puts each colour on its own layer, matching the nearest LightBurn layer colour.
+
+Switching it changes the settings below to suit the file type. You can still change any of them afterwards.
+
+| Option | Project (.lbrn2) | SVG | What it does |
+| --- | --- | --- | --- |
+| **Text: Keep text editable** | On | Off | Text you can retype, with its font. Needs the PDF's fonts installed. Off: text becomes shapes that look exactly like the PDF. |
+| **Text: Outline missing fonts** | On | Off | Text in fonts your computer doesn't have becomes shapes; the rest stays editable. |
+| **Text: Reflow text** | On | On | Each line flows normally as you edit it. Off: every letter stays where the PDF puts it. |
+| **Graphics: Crop hidden and off-page artwork** | On | On | Keeps only what the PDF shows. Photos cropped to a shape stay cropped. |
+| **Graphics: Split dashed lines into dashes** | On | On | Each dash cuts as a dash. Off: a dashed line is one solid line. |
+| **Graphics: Add page outlines** | Off | Off | A rectangle around each page, to line the design up on your material. |
+| **Download: Import automatically** | On | On | Imports each result as soon as it's ready. |
+
+- **Missing fonts:** with text editable and "Outline missing fonts" on, text in fonts you don't have comes in as shapes, and the result says which fonts were outlined. With it off, the result warns about those fonts instead, with two links: outline just those fonts, or make all text into shapes. A result with a warning isn't imported automatically, and "Import automatically" switches off, so you can read the warning first.
+- **Editable text** comes in with LightBurn's own spacing, so lines can be a little longer or shorter than in the PDF. For an exact match, turn off "Keep text editable": the text can't be retyped then.
+- **Changing an option rebuilds the result without importing it again**, so you can try settings without adding copies to your project. The button of the file that was imported says **Imported ✓** under it; click a button to import that file.
 - **The Demo PDF link** opens in your web browser instead of importing the PDF.
-- **Changing an option rebuilds the result without importing it again**, so you can try settings without adding copies to your project. Click **Import** on the result you want.
-
-### Suggested settings
-
-| Option | Most editable | Most accurate |
-| --- | --- | --- |
-| Convert to lbrn2 | On | On |
-| Convert text to outlines | **Off**: text stays editable | **On**: text looks exactly like the PDF |
-| Reflow text | On | (not shown) |
-| Outline missing fonts | On | (not shown) |
-| Crop hidden and off-page artwork | On | On |
-| Split dashed lines into dashes | **Off**: a dashed line stays one line you can edit (it cuts solid) | **On**: each dash cuts as a dash |
-| Add page outlines | Your choice | On, to place the design against the page |
-| Download automatically | On | On |
-
-- **Missing fonts are flagged.** With text kept editable, the result warns about any font that isn't installed on your computer. The warning has two links: outline just those fonts, or convert all text to outlines. A result with a warning isn't imported automatically, and "Download automatically" switches off, so you can read the warning before you import.
-- **"Outline missing fonts"** does the first of those for every PDF: text in missing fonts becomes shapes, and the rest stays editable. The result then says which fonts were outlined, and is imported as usual.
-- **Most editable** needs the PDF's fonts installed on your computer. LightBurn replaces a missing font with your default font (usually Arial), and lays out text with its own spacing, so lines can come out a little longer or shorter than in the PDF.
-- **Most accurate** needs no fonts and matches the PDF exactly, but the text can't be retyped.
-- **A good middle ground:** "Most accurate", but with "Convert text to outlines" off. The artwork stays exact and the text is editable. Turn on "Outline missing fonts" too, and any text whose font you don't have comes in as shapes instead of in the wrong font.
-- **Keep "Crop hidden and off-page artwork" on** in both. Turned off, you also get artwork the PDF hides, and photos come in uncropped.
 
 ## Good to know
 
@@ -102,7 +100,7 @@ Everything runs in the browser using [MuPDF.js](https://mupdf.com/) (WASM, loade
 3. `<use>` references (glyphs, repeated images) are expanded into plain elements.
 4. With editable text, MuPDF's URW stand-in font names (Nimbus Sans, Nimbus Roman, Nimbus Mono PS) are renamed to Arial, Times New Roman and Courier New. Bold and italic are written on each `<tspan>`. Reflow keeps one x position per line or column.
 5. `flatten.js` cuts paths against their clip regions (curves stay curves) and splits dashed strokes into dash segments. Clipped images can't be cut, so each keeps one combined clip directly on the `<image>`, which laser software can use as an image mask.
-6. With "Convert to lbrn2", `lbrn2.js` reads the finished SVG (geometry from Paper.js, positions and styles from the browser) and writes a .lbrn2 project: paths, text, embedded images with their clips as masks, and page outlines on a tool layer. The SVG itself is unchanged.
+6. With "Import as LightBurn project" (inside LightBurn), `lbrn2.js` reads the finished SVG (geometry from Paper.js, positions and styles from the browser) and writes a .lbrn2 project: paths, text, embedded images with their clips as masks, and page outlines on a tool layer. The SVG itself is unchanged.
 
 Laser software usually reads only part of the SVG standard, so the output sticks to plain, widely supported features: absolute positions, keyword `bold`, hex colours, embedded images, and clips only where they can't be baked into geometry.
 
@@ -113,7 +111,7 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | `public/index.html` | The page: drop zone, options, MuPDF conversion, text and unit fixes. |
 | `public/flatten.js` | Cuts paths against clip regions, splits dashed lines, keeps image clips (Paper.js). |
 | `public/outline-fonts.js` | Draws text in chosen fonts as outlines while other text stays text, for "Outline missing fonts" (a MuPDF device between the page and the SVG writer). |
-| `public/lbrn2.js` | Converts the final SVG into a LightBurn project file (.lbrn2), for "Convert to lbrn2". |
+| `public/lbrn2.js` | Converts the final SVG into a LightBurn project file (.lbrn2), for "Import as LightBurn project". |
 | `public/vendor/` | Paper.js 0.12.18 (MIT) and its licence, self-hosted. |
 | `public/demo/pdf2svg-demo.pdf` | The 3-page demo PDF, generated by `test/make-demo.mjs`, served with the site. |
 | `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs and the demo, saves SVGs and .lbrn2 files to `test/out/`. |
