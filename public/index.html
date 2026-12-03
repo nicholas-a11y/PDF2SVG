@@ -116,7 +116,10 @@ const drop = $("drop"), input = $("file"), statusEl = $("status"), results = $("
 const IN_LIGHTBURN = /QtWebEngine/.test(navigator.userAgent);
 $("optAuto").checked = IN_LIGHTBURN;
 if (IN_LIGHTBURN) {
+  // Defaults there: editable text in a project file.
   $("lbrn2Opt").hidden = false;
+  $("optLbrn2").checked = true;
+  $("optText").checked = false;
   $("autoOpt").title = "Imports the result as soon as it's ready: the lbrn2 project when Convert to lbrn2 is on, otherwise the SVG. When off, import it from the result.";
   const demo = $("demoLink");
   demo.removeAttribute("download");
@@ -314,7 +317,7 @@ function clearResults() {
 }
 
 // A result card: preview, file name, details, warnings and a download link.
-// Each warning is { text, actions?: [{ label, run }] }; notes are plain text.
+// Each warning is { text, title?, actions?: [{ label, run, title? }] }; each note is { text, title? }.
 function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false, warnings = [], notes = [] }) {
   const card = document.createElement("div");
   card.className = "card";
@@ -330,15 +333,15 @@ function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false,
   card.querySelector(".meta").textContent = meta;
   card.querySelector(".meta").classList.toggle("err", error);
   for (const w of warnings) {
-    const div = Object.assign(document.createElement("div"), { className: "warn", textContent: "⚠ " + w.text });
+    const div = Object.assign(document.createElement("div"), { className: "warn", textContent: "⚠ " + w.text, title: w.title ?? "" });
     (w.actions ?? []).forEach((act, i) => {
-      const a = Object.assign(document.createElement("a"), { href: "#", textContent: act.label });
+      const a = Object.assign(document.createElement("a"), { href: "#", textContent: act.label, title: act.title ?? "" });
       a.addEventListener("click", (e) => { e.preventDefault(); act.run(); });
       div.append(i ? " · " : " ", a);
     });
     card.querySelector(".dl").before(div);
   }
-  for (const n of notes) card.querySelector(".dl").before(Object.assign(document.createElement("div"), { className: "note", textContent: n }));
+  for (const n of notes) card.querySelector(".dl").before(Object.assign(document.createElement("div"), { className: "note", textContent: n.text, title: n.title ?? "" }));
   const link = card.querySelector(".dl");
   if (onDownload) {
     link.textContent = linkText;
@@ -381,9 +384,17 @@ function fontWarnings(missing) {
   return [{
     text: `Font${missing.length > 1 ? "s" : ""} not installed on this computer: ${missing.join(", ")}. `
       + "Text in them will come in with a default font instead.",
+    title: "The PDF uses these fonts, but this computer doesn't have them, so your laser software will show that text "
+      + "in its default font (usually Arial): different letters, and different line lengths. Install the fonts and "
+      + "convert again, or turn that text into shapes with one of the links. This result isn't saved automatically, "
+      + "so you can decide first.",
     actions: [
-      { label: "Outline just these fonts", run: () => tick("optMissing") },
-      { label: "Convert all text to outlines", run: () => tick("optText") },
+      { label: "Outline just these fonts", run: () => tick("optMissing"),
+        title: "Turns on \"Outline missing fonts\": text in these fonts becomes shapes that look exactly like the PDF. "
+          + "All other text stays editable. You can't retype the outlined text." },
+      { label: "Convert all text to outlines", run: () => tick("optText"),
+        title: "Turns on \"Convert text to outlines\": all text becomes shapes that look exactly like the PDF, "
+          + "on any computer. None of the text can be retyped." },
     ],
   }];
 }
@@ -466,7 +477,11 @@ async function convertFile(file, auto) {
     // A result with warnings isn't saved automatically, and automatic saving is switched off, so
     // the warnings can be read first.
     const warnings = fontWarnings(missing);
-    const notes = outlinedFonts.length ? [`Outlined because not installed: ${outlinedFonts.join(", ")}.`] : [];
+    const notes = outlinedFonts.length ? [{
+      text: `Outlined because not installed: ${outlinedFonts.join(", ")}.`,
+      title: "These fonts aren't on this computer, so their text was turned into shapes that look like the PDF "
+        + "(\"Outline missing fonts\" is on). It can't be retyped. All other text is still editable.",
+    }] : [];
     if (auto && warnings.length && $("optAuto").checked) { $("optAuto").checked = false; autoStopped = true; }
     auto = auto && !warnings.length && $("optAuto").checked;
     const result = addCard({

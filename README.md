@@ -33,7 +33,7 @@ Download [**pdf2svg-demo.pdf**](public/demo/pdf2svg-demo.pdf) (3 pages). Import 
 
 ## Options
 
-Hover over an option on the website for a short reminder. If you change an option after converting, the result is rebuilt with the new setting. A rebuilt result isn't downloaded automatically: download it from the result.
+Hover over an option, or a warning on a result, for a short explanation. If you change an option after converting, the result is rebuilt with the new setting. A rebuilt result isn't downloaded automatically: download it from the result.
 
 | Option | What it does |
 | --- | --- |
@@ -51,7 +51,7 @@ Hover over an option on the website for a short reminder. If you change an optio
 You can add the website to LightBurn as a web tool, from LightBurn's **Web Tools** menu. It then opens in a window inside LightBurn, and works a little differently there:
 
 - **Every download goes straight into your open project.** LightBurn imports it, so the result's link says **Import** instead of Download.
-- **"Download automatically" is on**, so each converted PDF is imported as soon as it's ready.
+- **The options start set for LightBurn:** "Convert to lbrn2" and "Download automatically" are on, and "Convert text to outlines" is off, so each converted PDF is imported as soon as it's ready as a project with editable text. If a font is missing, you're warned first (see below).
 - **"Convert to lbrn2" is available.** It makes a LightBurn project file as well as the SVG. With "Download automatically" on, the project file is imported instead of the SVG, and LightBurn asks whether to import it. Compared with the SVG, the project file:
   - keeps **editable text** as LightBurn text, with its font, size, bold and italic;
   - keeps **cropped photos** whole, with a mask on the T1 layer that shows only the visible part;
