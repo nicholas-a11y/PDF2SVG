@@ -334,12 +334,11 @@ const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
 // The result's cards: the SVG and, when asked for, the same drawing as a project file. Returns the
 // file to save automatically: the project when there is one, otherwise the SVG (null if the project
 // was asked for but couldn't be made).
-function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
+function addCard({ name, svg, pages, wmm, hmm, pathCount, auto }) {
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
   previewUrls.add(url);
   const size = `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm`;
-  const auto = $("optAuto").checked;
   const project = IN_LIGHTBURN && $("optLbrn2").checked ? makeProject(name.replace(/\.svg$/i, ".lbrn2"), svg) : null;
   const verb = IN_LIGHTBURN ? "Import" : "Download"; // inside LightBurn every download is an import
   const card = makeCard({
@@ -374,7 +373,7 @@ function makeProject(name, svg) {
   }
 }
 
-async function convertFile(file) {
+async function convertFile(file, auto) {
   const base = file.name.replace(/\.pdf$/i, "");
   const doc = mupdf.Document.openDocument(await file.arrayBuffer(), "application/pdf");
   try {
@@ -394,34 +393,60 @@ async function convertFile(file) {
     if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
     const result = addCard({
-      name, svg, pages,
+      name, svg, pages, auto,
       wmm: width * PT_TO_MM, hmm: height * PT_TO_MM,
       pathCount: (svg.match(/<path\b/g) || []).length,
     });
-    if ($("optAuto").checked && result) download(result.blob, result.name);
+    if (auto && result) download(result.blob, result.name);
     return pages;
   } finally {
     doc.destroy?.();
   }
 }
 
-async function handleFiles(files) {
+// Conversions run one at a time, in order. The PDFs last dropped are kept, so the result can be
+// rebuilt when an option that changes the output is switched.
+let lastPdfs = [], queued = 0, rebuildWaiting = false, chain = Promise.resolve();
+
+function handleFiles(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
   if (!pdfs.length) return setStatus("That isn't a PDF.", true);
-  clearResults();
-  drop.classList.add("busy");
-  try {
-    await ready;
-    let pages = 0;
-    for (const f of pdfs) pages += await convertFile(f);
-    setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`);
-  } catch (e) {
-    console.error(e);
-    setStatus("Conversion failed: " + (e.message || e), true);
-  } finally {
-    drop.classList.remove("busy");
-  }
+  lastPdfs = pdfs;
+  return convertAll(() => pdfs, $("optAuto").checked);
 }
+
+// Rebuild the current result with the new options. Never saved automatically: inside LightBurn
+// that would import another copy at every click. Several quick changes make one rebuild.
+function rebuild() {
+  if (!lastPdfs.length || rebuildWaiting) return;
+  rebuildWaiting = true;
+  convertAll(() => { rebuildWaiting = false; return lastPdfs; }, false);
+}
+
+function convertAll(getPdfs, auto) {
+  queued++;
+  drop.classList.add("busy");
+  setStatus("Converting…");
+  chain = chain.then(async () => {
+    try {
+      await ready;
+      const pdfs = getPdfs();
+      clearResults();
+      let pages = 0;
+      for (const f of pdfs) pages += await convertFile(f, auto);
+      if (queued === 1) setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`);
+    } catch (e) {
+      console.error(e);
+      setStatus("Conversion failed: " + (e.message || e), true);
+    } finally {
+      if (--queued === 0) drop.classList.remove("busy");
+    }
+  });
+  return chain;
+}
+
+for (const id of ["optText", "optReflow", "optClip", "optDash", "optOutline", "optLbrn2"])
+  $(id).addEventListener("change", rebuild);
 
 // "Reflow text" only applies to editable text, so show it only when outlines are off.
 const syncReflow = () => { $("reflowOpt").hidden = $("optText").checked; };

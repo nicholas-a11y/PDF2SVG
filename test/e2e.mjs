@@ -60,16 +60,25 @@ for (const p of pdfs) {
 }
 
 // Page outlines: one rectangle per page, added after cropping so none is cut away.
+// Switched on after converting: the result must rebuild, without saving it again.
 if (!process.argv.slice(2).length) {
-  await page.click("#optOutline");
-  await page.$eval("#optAuto", (e) => { e.checked = false; });
   await input.uploadFile(path.resolve(root, "test/multipage.pdf"));
   await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
+  await new Promise((r) => setTimeout(r, 1500)); // let the automatic download finish
+  const saved = path.join(outDir, "multipage.svg"), savedAt = fs.statSync(saved).mtimeMs;
+  const oldSrc = await page.$eval(".card img", (img) => img.src);
+  await page.click("#optOutline"); // "Download automatically" is still on
+  await page.waitForFunction((src) => document.querySelector(".card img")?.src !== src
+    && /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 }, oldSrc);
+  await new Promise((r) => setTimeout(r, 1500));
+  if (fs.statSync(saved).mtimeMs !== savedAt) throw new Error("a rebuild after an option change must not save the file again");
+  if ((await page.$$eval(".card", (els) => els.length)) !== 1) throw new Error("a rebuild must replace the result card");
+  await page.$eval("#optAuto", (e) => { e.checked = false; });
   const svg = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
   fs.writeFileSync(path.join(outDir, "multipage-outlines.svg"), svg);
   const rects = (/<g id="page-outlines"[^>]*>(.*?)<\/g>/.exec(svg)?.[1].match(/<rect\b/g) || []).length;
   if (rects !== 3) throw new Error(`expected 3 page outlines in multipage.pdf, found ${rects}`);
-  console.log("page outlines: ok (3)");
+  console.log("page outlines: ok (3), rebuilt after the option change, not saved again");
   await toLbrn2("multipage-outlines");
   if (!/<Shape Type="Path" CutIndex="31"/.test(fs.readFileSync(path.join(outDir, "multipage-outlines.lbrn2"), "utf8")))
     throw new Error("page outlines should be on T2 (layer 31) in the .lbrn2");
