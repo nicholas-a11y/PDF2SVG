@@ -60,7 +60,7 @@
   <h1>PDF to SVG</h1>
   <p class="sub">Turn a PDF into an SVG for laser software, at true size. Runs in your browser; your file isn't uploaded.<br>
     <a href="https://github.com/nicholas-a11y/PDF2SVG#readme" target="_blank" rel="noopener">How it works</a> ·
-    <a href="demo/pdf2svg-demo.pdf" download>Demo PDF</a></p>
+    <a id="demoLink" href="demo/pdf2svg-demo.pdf" download>Demo PDF</a></p>
 
   <div id="drop" tabindex="0" role="button">
     <strong>Drop a PDF here</strong>
@@ -74,7 +74,7 @@
     <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
-    <label title="Saves the SVG as soon as it's ready. Turn off to download from the result instead."><input type="checkbox" id="optAuto" checked> Download automatically</label>
+    <label title="Saves the SVG as soon as it's ready. When off, download it from the result."><input type="checkbox" id="optAuto"> Download automatically</label>
   </div>
 
   <div id="status">Loading converter… (about 10 MB the first time, then cached)</div>
@@ -102,6 +102,17 @@ const PT_TO_MM = 25.4 / 72;
 
 const $ = (id) => document.getElementById(id);
 const drop = $("drop"), input = $("file"), statusEl = $("status"), results = $("results");
+
+// Opened as a web tool inside LightBurn (its built-in browser is QtWebEngine), every download goes
+// straight into the open project. There, download automatically by default, and open the demo PDF
+// in the system browser (where a new-window link goes) instead of importing it.
+const IN_LIGHTBURN = /QtWebEngine/.test(navigator.userAgent);
+$("optAuto").checked = IN_LIGHTBURN;
+if (IN_LIGHTBURN) {
+  const demo = $("demoLink");
+  demo.removeAttribute("download");
+  Object.assign(demo, { target: "_blank", rel: "noopener", title: "Opens in your web browser" });
+}
 
 function setStatus(msg, isErr = false) {
   statusEl.textContent = msg;
@@ -305,6 +316,7 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
     </div>`;
   card.querySelector("img").src = url;
   card.querySelector(".name").textContent = name;
+  card.querySelector(".dl").textContent = $("optAuto").checked ? "Download again" : "Download";
   card.querySelector(".meta").textContent =
     (pages > 1 ? `${pages} pages stacked  ·  ` : "") +
     `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm  ·  ${pathCount} paths  ·  ${(blob.size / 1024).toFixed(0)} KB`;

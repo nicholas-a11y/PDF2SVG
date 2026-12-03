@@ -23,6 +23,8 @@ await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath:
 await page.goto("http://localhost:8765/index.html");
 await page.waitForFunction(() => /Ready/.test(document.getElementById("status").textContent), { timeout: 60000 });
 console.log("converter loaded");
+if (await page.$eval("#optAuto", (e) => e.checked)) throw new Error("Download automatically should be off by default in a normal browser");
+await page.$eval("#optAuto", (e) => { e.checked = true; }); // save every SVG to test/out/
 
 const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/features.pdf", "test/multipage.pdf", "test/fonts.pdf", "test/clipped-images.pdf", "public/demo/pdf2svg-demo.pdf"];
 const input = await page.$("#file");
@@ -39,7 +41,7 @@ for (const p of pdfs) {
 // Page outlines: one rectangle per page, added after cropping so none is cut away.
 if (!process.argv.slice(2).length) {
   await page.click("#optOutline");
-  await page.click("#optAuto");
+  await page.$eval("#optAuto", (e) => { e.checked = false; });
   await input.uploadFile(path.resolve(root, "test/multipage.pdf"));
   await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
   const svg = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
