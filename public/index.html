@@ -75,7 +75,8 @@
     <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
-    <label title="Saves the SVG as soon as it's ready. When off, download it from the result."><input type="checkbox" id="optAuto"> Download automatically</label>
+    <label id="lbrn2Opt" hidden title="Also makes a LightBurn project (.lbrn2): editable text keeps its bold and italic, cropped photos get masks and page outlines go on a tool layer. With Download automatically on, the project is imported instead of the SVG."><input type="checkbox" id="optLbrn2"> Convert to lbrn2</label>
+    <label id="autoOpt" title="Saves the SVG as soon as it's ready. When off, download it from the result."><input type="checkbox" id="optAuto"> Download automatically</label>
   </div>
 
   <div id="status">Loading converter… (about 10 MB the first time, then cached)</div>
@@ -111,6 +112,8 @@ const drop = $("drop"), input = $("file"), statusEl = $("status"), results = $("
 const IN_LIGHTBURN = /QtWebEngine/.test(navigator.userAgent);
 $("optAuto").checked = IN_LIGHTBURN;
 if (IN_LIGHTBURN) {
+  $("lbrn2Opt").hidden = false;
+  $("autoOpt").title = "Imports the result as soon as it's ready: the lbrn2 project when Convert to lbrn2 is on, otherwise the SVG. When off, import it from the result.";
   const demo = $("demoLink");
   demo.removeAttribute("download");
   Object.assign(demo, { target: "_blank", rel: "noopener", title: "Opens in your web browser" });
@@ -304,7 +307,7 @@ function clearResults() {
 }
 
 // A result card: preview, file name, details and a download link.
-function makeCard({ name, previewUrl, meta, linkText, onDownload }) {
+function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false }) {
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
@@ -317,6 +320,7 @@ function makeCard({ name, previewUrl, meta, linkText, onDownload }) {
   card.querySelector("img").src = previewUrl;
   card.querySelector(".name").textContent = name;
   card.querySelector(".meta").textContent = meta;
+  card.querySelector(".meta").classList.toggle("err", error);
   const link = card.querySelector(".dl");
   if (onDownload) {
     link.textContent = linkText;
@@ -327,39 +331,46 @@ function makeCard({ name, previewUrl, meta, linkText, onDownload }) {
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
 
+// The result's cards: the SVG and, when asked for, the same drawing as a project file. Returns the
+// file to save automatically: the project when there is one, otherwise the SVG (null if the project
+// was asked for but couldn't be made).
 function addCard({ name, svg, pages, wmm, hmm, pathCount }) {
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
   previewUrls.add(url);
   const size = `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm`;
+  const auto = $("optAuto").checked;
+  const project = IN_LIGHTBURN && $("optLbrn2").checked ? makeProject(name.replace(/\.svg$/i, ".lbrn2"), svg) : null;
+  const verb = IN_LIGHTBURN ? "Import" : "Download"; // inside LightBurn every download is an import
   const card = makeCard({
     name, previewUrl: url,
     meta: (pages > 1 ? `${pages} pages stacked  ·  ` : "") + `${size}  ·  ${pathCount} paths  ·  ${kb(blob.size)}`,
-    linkText: $("optAuto").checked ? "Download again" : "Download",
+    linkText: verb + (auto && !project ? " again" : ""),
     onDownload: () => download(blob, name),
   });
   results.prepend(card);
-  if (IN_LIGHTBURN) card.after(projectCard(name.replace(/\.svg$/i, ".lbrn2"), svg, url, size));
-  return blob;
+  if (!project) return { blob, name };
+  card.after(project.error
+    ? makeCard({ name: project.name, previewUrl: url, meta: "Couldn't make the project file: " + project.error, error: true })
+    : makeCard({
+      name: project.name, previewUrl: url,
+      meta: `LightBurn project  ·  ${size}  ·  ${project.shapes} shapes  ·  ${kb(project.blob.size)}`,
+      linkText: verb + (auto ? " again" : ""),
+      onDownload: () => download(project.blob, project.name),
+    }));
+  return project.error ? null : project;
 }
 
-// The same drawing as a native project file, in its own card: editable text keeps its style,
-// image clips become masks and page outlines go on a tool layer.
-function projectCard(name, svg, previewUrl, size) {
+// The same drawing as a native project file: editable text keeps its style, image clips become
+// masks and page outlines go on a tool layer.
+function makeProject(name, svg) {
   try {
     const text = svgToLbrn2(svg);
     const blob = new Blob([text], { type: "application/octet-stream" });
-    const shapes = (text.match(/<Shape Type="(?!Group)/g) || []).length;
-    return makeCard({
-      name, previewUrl,
-      meta: `LightBurn project  ·  ${size}  ·  ${shapes} shapes  ·  ${kb(blob.size)}`,
-      linkText: "Import", onDownload: () => download(blob, name),
-    });
+    return { name, blob, shapes: (text.match(/<Shape Type="(?!Group)/g) || []).length };
   } catch (err) {
     console.error(err);
-    const card = makeCard({ name, previewUrl, meta: "Couldn't make the project file: " + (err.message || err) });
-    card.querySelector(".meta").classList.add("err");
-    return card;
+    return { name, error: err.message || String(err) };
   }
 }
 
@@ -382,12 +393,12 @@ async function convertFile(file) {
     }
     if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
-    const blob = addCard({
+    const result = addCard({
       name, svg, pages,
       wmm: width * PT_TO_MM, hmm: height * PT_TO_MM,
       pathCount: (svg.match(/<path\b/g) || []).length,
     });
-    if ($("optAuto").checked) download(blob, name);
+    if ($("optAuto").checked && result) download(result.blob, result.name);
     return pages;
   } finally {
     doc.destroy?.();
