@@ -39,6 +39,7 @@ Hover over an option on the website for a short reminder. If you change an optio
 | --- | --- |
 | **Convert text to outlines** (on) | Text becomes shapes, so it looks exactly like the PDF on any computer. Turn it off to keep text editable. Editable text needs the same fonts installed, or another font is used instead. |
 | **Reflow text** (on; shown when outlines are off) | Each line of editable text keeps one start position, so the words flow normally when you edit them. Turn it off to keep every letter exactly where the PDF puts it. |
+| **Outline missing fonts** (off; shown when outlines are off) | Text in fonts that aren't installed on your computer becomes shapes, so it still looks like the PDF. All other text stays editable. |
 | **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and keeps photos cropped to their shape. Turn it off to get everything in the PDF, including hidden parts. |
 | **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
 | **Add page outlines** (off) | Draws a thin rectangle around each page, in its own colour, to help you position the design on your material. It isn't part of the PDF, so it's off unless you turn it on. |
@@ -66,14 +67,17 @@ You can add the website to LightBurn as a web tool, from LightBurn's **Web Tools
 | Convert to lbrn2 | On | On |
 | Convert text to outlines | **Off**: text stays editable | **On**: text looks exactly like the PDF |
 | Reflow text | On | (not shown) |
+| Outline missing fonts | On | (not shown) |
 | Crop hidden and off-page artwork | On | On |
 | Split dashed lines into dashes | **Off**: a dashed line stays one line you can edit (it cuts solid) | **On**: each dash cuts as a dash |
 | Add page outlines | Your choice | On, to place the design against the page |
 | Download automatically | On | On |
 
+- **Missing fonts are flagged.** With text kept editable, the result warns about any font that isn't installed on your computer. The warning has two links: outline just those fonts, or convert all text to outlines. A result with a warning isn't imported automatically, and "Download automatically" switches off, so you can read the warning before you import.
+- **"Outline missing fonts"** does the first of those for every PDF: text in missing fonts becomes shapes, and the rest stays editable. The result then says which fonts were outlined, and is imported as usual.
 - **Most editable** needs the PDF's fonts installed on your computer. LightBurn replaces a missing font with your default font (usually Arial), and lays out text with its own spacing, so lines can come out a little longer or shorter than in the PDF.
 - **Most accurate** needs no fonts and matches the PDF exactly, but the text can't be retyped.
-- **A good middle ground:** "Most accurate", but with "Convert text to outlines" off. The artwork stays exact and the text is editable, as long as the fonts are installed.
+- **A good middle ground:** "Most accurate", but with "Convert text to outlines" off. The artwork stays exact and the text is editable. Turn on "Outline missing fonts" too, and any text whose font you don't have comes in as shapes instead of in the wrong font.
 - **Keep "Crop hidden and off-page artwork" on** in both. Turned off, you also get artwork the PDF hides, and photos come in uncropped.
 
 ## Good to know
@@ -81,7 +85,7 @@ You can add the website to LightBurn as a web tool, from LightBurn's **Web Tools
 - **Line thickness isn't kept**, only the centre of each line. Thick outlines become thin lines.
 - **See-through effects are drawn solid.**
 - **Colour fades become pictures**, not vector shapes.
-- **Editable text** needs the fonts installed, and italic may come in upright. Keep "Convert text to outlines" on for an exact match.
+- **Editable text** needs the fonts installed, and italic may come in upright. The result warns about fonts that aren't installed. Keep "Convert text to outlines" on for an exact match.
 - **Scanned PDFs stay pictures.** A scan isn't traced into lines.
 - **Comments added in a PDF viewer** (boxes, highlights) are included, as they appear on the page.
 - **PDFs that need a password to open** aren't supported.
@@ -108,6 +112,7 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | --- | --- |
 | `public/index.html` | The page: drop zone, options, MuPDF conversion, text and unit fixes. |
 | `public/flatten.js` | Cuts paths against clip regions, splits dashed lines, keeps image clips (Paper.js). |
+| `public/outline-fonts.js` | Draws text in chosen fonts as outlines while other text stays text, for "Outline missing fonts" (a MuPDF device between the page and the SVG writer). |
 | `public/lbrn2.js` | Converts the final SVG into a LightBurn project file (.lbrn2), for "Convert to lbrn2". |
 | `public/vendor/` | Paper.js 0.12.18 (MIT) and its licence, self-hosted. |
 | `public/demo/pdf2svg-demo.pdf` | The 3-page demo PDF, generated by `test/make-demo.mjs`, served with the site. |

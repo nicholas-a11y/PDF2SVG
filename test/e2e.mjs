@@ -93,6 +93,48 @@ if (!process.argv.slice(2).length) {
   }
   const fonts = fs.readFileSync(path.join(outDir, "fonts-text.lbrn2"), "utf8");
   if (!/ Bold="1"/.test(fonts) || !/ Italic="1"/.test(fonts)) throw new Error("fonts-text.lbrn2 should have bold and italic text");
+
+  // Fonts that aren't installed: a warning on the card, and no automatic download. fonts.pdf's
+  // three display fonts aren't installed on a normal Windows machine; its standard fonts are.
+  await page.$eval("#optAuto", (e) => { e.checked = true; });
+  const savedFonts = path.join(outDir, "fonts.svg"), fontsAt = fs.statSync(savedFonts).mtimeMs;
+  await input.uploadFile(path.resolve(root, "test/fonts.pdf"));
+  await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
+  await new Promise((r) => setTimeout(r, 1500));
+  const warn = await page.$eval(".card", (c) => c.querySelector(".warn")?.textContent ?? "");
+  for (const f of ["Monoton", "Pirata One", "UnifrakturMaguntia"]) if (!warn.includes(f)) throw new Error(`missing-font warning should name ${f}: "${warn}"`);
+  if (/Arial|Times New Roman|Courier New/.test(warn)) throw new Error(`installed fonts named as missing: "${warn}"`);
+  if (await page.$eval("#optAuto", (e) => e.checked)) throw new Error("a warning should switch Download automatically off");
+  if (!/switched off/.test(await page.$eval("#status", (e) => e.textContent))) throw new Error("the status should say Download automatically was switched off");
+  if (fs.statSync(savedFonts).mtimeMs !== fontsAt) throw new Error("a result with warnings must not be saved automatically");
+  // Click a warning link (or tick a box) and wait for the rebuilt result.
+  const rebuilt = async (act) => {
+    const src = await page.$eval(".card img", (img) => img.src);
+    await act();
+    await page.waitForFunction((s) => document.querySelector(".card img")?.src !== s
+      && /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 }, src);
+    return page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
+  };
+  // "Outline just these fonts": the three display fonts become shapes, the rest stays text.
+  const mixed = await rebuilt(() => page.$eval(".card .warn a", (a) => a.click()));
+  if (!(await page.$eval("#optMissing", (e) => e.checked))) throw new Error("the first warning link should turn on Outline missing fonts");
+  if (await page.$(".card .warn")) throw new Error("no warning expected once the missing fonts are outlined");
+  const note = await page.$eval(".card .note", (e) => e.textContent).catch(() => "");
+  if (!/Monoton/.test(note)) throw new Error(`a note should say which fonts were outlined: "${note}"`);
+  const families = new Set([...mixed.matchAll(/font-family="([^"]*)"/g)].map((m) => m[1]));
+  if (["Monoton", "Pirata One", "UnifrakturMaguntia"].some((f) => families.has(f))) throw new Error(`missing fonts still used as text: ${[...families]}`);
+  if (!families.has("Arial") || !families.has("Times New Roman")) throw new Error(`installed fonts should stay text: ${[...families]}`);
+  const outlinedPaths = (mixed.match(/<path\b/g) || []).length;
+  if (outlinedPaths < 3) throw new Error(`expected the outlined text as paths, found ${outlinedPaths}`);
+  fs.writeFileSync(path.join(outDir, "fonts-missing-outlined.svg"), mixed);
+  await toLbrn2("fonts-missing-outlined", { wantText: true });
+  // Switched off again, the warning returns; its second link outlines all text.
+  await rebuilt(() => page.click("#optMissing"));
+  if (!(await page.$(".card .warn"))) throw new Error("the warning should return with Outline missing fonts off");
+  await rebuilt(() => page.$$eval(".card .warn a", (a) => a[1].click()));
+  if (!(await page.$eval("#optText", (e) => e.checked))) throw new Error("the second warning link should turn on Convert text to outlines");
+  if (await page.$(".card .warn")) throw new Error("no warning expected with text as outlines");
+  console.log(`missing fonts: warned (${warn.replace(/^⚠ /, "").slice(0, 70)}…), not saved; outlining just them keeps ${families.size} text fonts; both links work`);
 }
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();

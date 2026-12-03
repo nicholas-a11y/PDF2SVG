@@ -49,6 +49,8 @@
   .card .name { font-weight: 600; word-break: break-all; }
   .card .meta { color: var(--muted); font-size: 14px; }
   .card .meta.err { color: var(--err); }
+  .card .warn { color: var(--warn); font-size: 14px; margin: 4px 0; }
+  .card .note { color: var(--muted); font-size: 14px; margin: 4px 0; }
   .card a { color: var(--accent); font-size: 14px; }
   footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
   footer a { color: inherit; }
@@ -72,6 +74,7 @@
   <div class="opts">
     <label title="Text becomes shapes, so it looks exactly like the PDF on any computer. Turn off to keep text editable (needs the same fonts installed)."><input type="checkbox" id="optText" checked> Convert text to outlines</label>
     <label id="reflowOpt" hidden title="Each line keeps one start position, so words flow normally when you edit them. Turn off to keep every letter exactly where the PDF puts it."><input type="checkbox" id="optReflow" checked> Reflow text</label>
+    <label id="missingOpt" hidden title="Text in fonts that aren't installed on this computer becomes shapes, so it looks like the PDF. All other text stays editable."><input type="checkbox" id="optMissing"> Outline missing fonts</label>
     <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
@@ -100,6 +103,7 @@
 <script type="module">
 import { bakeGeometry } from "./flatten.js";
 import { svgToLbrn2 } from "./lbrn2.js";
+import { outlinedDevice } from "./outline-fonts.js";
 const MUPDF_URL = "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js";
 const PT_TO_MM = 25.4 / 72;
 
@@ -230,11 +234,12 @@ const PAGE_GAP_MM = 5; // vertical space between stacked pages
 // All pages run through the same device, so MuPDF keeps ids unique and shares glyphs between pages.
 // Every MuPDF object is freed explicitly (in finally, so also on errors): they live in WASM memory,
 // which the browser's garbage collector would otherwise release late or not at all.
-function docToSvg(doc, textAsPath, cropPages) {
+// outlineFamilies: font families (as MuPDF names them) to draw as outlines even when text is kept.
+function docToSvg(doc, textAsPath, cropPages, outlineFamilies = null) {
   const n = doc.countPages();
   const gap = PAGE_GAP_MM / PT_TO_MM;
   const pages = [];
-  let buf, writer, dev;
+  let buf, writer, dev, outlined;
   try {
     let width = 0, height = 0;
     for (let i = 0; i < n; i++) {
@@ -250,6 +255,7 @@ function docToSvg(doc, textAsPath, cropPages) {
     const opts = (textAsPath ? "text=path" : "text=text") + ",no-reuse-images";
     writer = new mupdf.DocumentWriter(buf, "svg", opts);
     dev = writer.beginPage([0, 0, width, height]);
+    if (outlineFamilies?.size) outlined = outlinedDevice(mupdf, dev, outlineFamilies, [0, 0, width, height]);
     for (const { page, x0, y0, x1, y1, top } of pages) {
       const m = mupdf.Matrix.translate(-x0, top - y0);
       // Clip each page to its own box; bakeGeometry() then cuts anything drawn outside it.
@@ -259,7 +265,7 @@ function docToSvg(doc, textAsPath, cropPages) {
         dev.clipPath(box, false, m);
         box.destroy?.();
       }
-      page.run(dev, m);
+      page.run(outlined ?? dev, m);
       if (cropPages) dev.popClip();
     }
     writer.endPage();
@@ -268,6 +274,7 @@ function docToSvg(doc, textAsPath, cropPages) {
     return { svg: buf.asString(), pages: n, width, height, boxes };
   } finally {
     for (const { page } of pages) page.destroy?.();
+    outlined?.destroy?.();
     dev?.destroy?.();
     writer?.destroy?.();
     buf?.destroy?.();
@@ -306,8 +313,9 @@ function clearResults() {
   results.replaceChildren();
 }
 
-// A result card: preview, file name, details and a download link.
-function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false }) {
+// A result card: preview, file name, details, warnings and a download link.
+// Each warning is { text, actions?: [{ label, run }] }; notes are plain text.
+function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false, warnings = [], notes = [] }) {
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
@@ -321,6 +329,16 @@ function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false 
   card.querySelector(".name").textContent = name;
   card.querySelector(".meta").textContent = meta;
   card.querySelector(".meta").classList.toggle("err", error);
+  for (const w of warnings) {
+    const div = Object.assign(document.createElement("div"), { className: "warn", textContent: "⚠ " + w.text });
+    (w.actions ?? []).forEach((act, i) => {
+      const a = Object.assign(document.createElement("a"), { href: "#", textContent: act.label });
+      a.addEventListener("click", (e) => { e.preventDefault(); act.run(); });
+      div.append(i ? " · " : " ", a);
+    });
+    card.querySelector(".dl").before(div);
+  }
+  for (const n of notes) card.querySelector(".dl").before(Object.assign(document.createElement("div"), { className: "note", textContent: n }));
   const link = card.querySelector(".dl");
   if (onDownload) {
     link.textContent = linkText;
@@ -331,10 +349,49 @@ function makeCard({ name, previewUrl, meta, linkText, onDownload, error = false 
 
 const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
 
+// Is a font family installed? Text drawn in it measures differently from text drawn in the
+// fallback font, against at least one of three fallbacks (in case the family is one of them).
+const fontCache = new Map();
+function fontInstalled(family) {
+  if (!fontCache.has(family)) {
+    const ctx = document.createElement("canvas").getContext("2d");
+    const sample = "mmmmmmmmmmlli1WQ@#abcXYZ";
+    fontCache.set(family, ["monospace", "serif", "sans-serif"].some((base) => {
+      ctx.font = `72px ${base}`;
+      const fallback = ctx.measureText(sample).width;
+      ctx.font = `72px "${family.replace(/"/g, "")}", ${base}`;
+      return ctx.measureText(sample).width !== fallback;
+    }));
+  }
+  return fontCache.get(family);
+}
+
+// Warnings about editable text: fonts this computer doesn't have. Laser software replaces them
+// with a default font, so the text would come out in a different font.
+function missingFonts(svg) {
+  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i;
+  const families = new Set([...svg.matchAll(/\sfont-family="([^"]*)"/g)]
+    .map((m) => m[1].split(",")[0].trim().replace(/^['"]|['"]$/g, "")).filter((f) => f && !generic.test(f)));
+  return [...families].filter((f) => !fontInstalled(f));
+}
+
+const tick = (id) => { $(id).checked = true; $(id).dispatchEvent(new Event("change")); };
+function fontWarnings(missing) {
+  if (!missing.length) return [];
+  return [{
+    text: `Font${missing.length > 1 ? "s" : ""} not installed on this computer: ${missing.join(", ")}. `
+      + "Text in them will come in with a default font instead.",
+    actions: [
+      { label: "Outline just these fonts", run: () => tick("optMissing") },
+      { label: "Convert all text to outlines", run: () => tick("optText") },
+    ],
+  }];
+}
+
 // The result's cards: the SVG and, when asked for, the same drawing as a project file. Returns the
 // file to save automatically: the project when there is one, otherwise the SVG (null if the project
 // was asked for but couldn't be made).
-function addCard({ name, svg, pages, wmm, hmm, pathCount, auto }) {
+function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes }) {
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
   previewUrls.add(url);
@@ -345,7 +402,7 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount, auto }) {
     name, previewUrl: url,
     meta: (pages > 1 ? `${pages} pages stacked  ·  ` : "") + `${size}  ·  ${pathCount} paths  ·  ${kb(blob.size)}`,
     linkText: verb + (auto && !project ? " again" : ""),
-    onDownload: () => download(blob, name),
+    onDownload: () => download(blob, name), warnings, notes,
   });
   results.prepend(card);
   if (!project) return { blob, name };
@@ -355,7 +412,7 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount, auto }) {
       name: project.name, previewUrl: url,
       meta: `LightBurn project  ·  ${size}  ·  ${project.shapes} shapes  ·  ${kb(project.blob.size)}`,
       linkText: verb + (auto ? " again" : ""),
-      onDownload: () => download(project.blob, project.name),
+      onDownload: () => download(project.blob, project.name), warnings, notes,
     }));
   return project.error ? null : project;
 }
@@ -381,9 +438,23 @@ async function convertFile(file, auto) {
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
     const textAsPath = $("optText").checked;
-    let { svg, pages, width, height, boxes } = docToSvg(doc, textAsPath, clip);
-    svg = expandUses(fixUnits(svg));
-    if (!textAsPath) svg = styleOnTspans(renameFonts(svg));
+    const build = (families) => {
+      const r = docToSvg(doc, textAsPath, clip, families);
+      r.svg = expandUses(fixUnits(r.svg));
+      if (!textAsPath) r.svg = styleOnTspans(renameFonts(r.svg));
+      return r;
+    };
+    let r = build(null);
+    // Editable text in fonts this computer doesn't have: outline just that text, when asked to.
+    // MuPDF names the standard fonts by their stand-ins, so match those too.
+    let missing = textAsPath ? [] : missingFonts(r.svg), outlinedFonts = [];
+    if (missing.length && $("optMissing").checked) {
+      const stand = (f) => Object.keys(FONT_NAMES).filter((k) => FONT_NAMES[k] === f);
+      r = build(new Set(missing.flatMap((f) => [f, ...stand(f)])));
+      outlinedFonts = missing;
+      missing = missingFonts(r.svg);
+    }
+    let { svg, pages, width, height, boxes } = r;
     if (!textAsPath && $("optReflow").checked) svg = flowText(svg);
     if (clip || dashes) {
       setStatus(`Converting ${file.name}: cutting clipped and dashed lines…`);
@@ -392,8 +463,14 @@ async function convertFile(file, auto) {
     }
     if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
+    // A result with warnings isn't saved automatically, and automatic saving is switched off, so
+    // the warnings can be read first.
+    const warnings = fontWarnings(missing);
+    const notes = outlinedFonts.length ? [`Outlined because not installed: ${outlinedFonts.join(", ")}.`] : [];
+    if (auto && warnings.length && $("optAuto").checked) { $("optAuto").checked = false; autoStopped = true; }
+    auto = auto && !warnings.length && $("optAuto").checked;
     const result = addCard({
-      name, svg, pages, auto,
+      name, svg, pages, auto, warnings, notes,
       wmm: width * PT_TO_MM, hmm: height * PT_TO_MM,
       pathCount: (svg.match(/<path\b/g) || []).length,
     });
@@ -407,6 +484,7 @@ async function convertFile(file, auto) {
 // Conversions run one at a time, in order. The PDFs last dropped are kept, so the result can be
 // rebuilt when an option that changes the output is switched.
 let lastPdfs = [], queued = 0, rebuildWaiting = false, chain = Promise.resolve();
+let autoStopped = false; // set when a warning switched "Download automatically" off
 
 function handleFiles(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
@@ -434,7 +512,9 @@ function convertAll(getPdfs, auto) {
       clearResults();
       let pages = 0;
       for (const f of pdfs) pages += await convertFile(f, auto);
-      if (queued === 1) setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`);
+      if (queued === 1) setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`
+        + (autoStopped ? ` "Download automatically" was switched off: read the warnings below, then ${IN_LIGHTBURN ? "import" : "download"} the result.` : ""));
+      if (queued === 1) autoStopped = false;
     } catch (e) {
       console.error(e);
       setStatus("Conversion failed: " + (e.message || e), true);
@@ -445,11 +525,11 @@ function convertAll(getPdfs, auto) {
   return chain;
 }
 
-for (const id of ["optText", "optReflow", "optClip", "optDash", "optOutline", "optLbrn2"])
+for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "optOutline", "optLbrn2"])
   $(id).addEventListener("change", rebuild);
 
 // "Reflow text" only applies to editable text, so show it only when outlines are off.
-const syncReflow = () => { $("reflowOpt").hidden = $("optText").checked; };
+const syncReflow = () => { $("reflowOpt").hidden = $("missingOpt").hidden = $("optText").checked; };
 $("optText").addEventListener("change", syncReflow);
 syncReflow();
 
