@@ -1,9 +1,14 @@
-// Draw text in chosen font families as outlines, and all other text as text.
+// Keep text as text, except where text can't be written faithfully as SVG text.
 //
 // MuPDF's SVG writer writes either all text as text or all of it as outlines. This sits between a
-// page and the writer's device: it passes every drawing call through unchanged, except text in the
-// chosen families, which it passes on as filled (or stroked) shapes, in the same place in the
-// drawing order. Used for fonts that aren't installed, so only that text loses editability.
+// page and the writer's device: it passes every drawing call through unchanged, except
+//  - text in the chosen font families (fonts that aren't installed), drawn as shapes;
+//  - text drawn as an outline (PDF text render modes 1 and 2): the writer would turn the outline
+//    into solid text, so it is drawn as an outlined shape. For "fill and outline" text the fill is
+//    drawn as a shape too, so both parts stay together;
+//  - invisible text (render mode 3, as on scanned pages made searchable): dropped. The writer keeps
+//    it as fully transparent text, and software that ignores opacity would show it.
+// Shapes go in the same place in the drawing order, so only that text loses editability.
 
 export const OUTLINED_TEXT_LAYER = "pdf2svg-outlined-text";
 
@@ -29,9 +34,48 @@ function parsePathData(d) {
   return out;
 }
 
-// A device that forwards everything to dev, but draws text whose font family (as the SVG writer
-// names it) is in families as outlines. rect is the page rectangle of the writer.
-export function outlinedDevice(mupdf, dev, families, rect) {
+// The calls a device can receive (see the device below), except the image and shading calls: a
+// device without those handlers is never given an Image or Shade (see unowned above).
+const CALLS = ["fillPath", "strokePath", "clipPath", "clipStrokePath", "fillText", "strokeText", "clipText",
+  "clipStrokeText", "ignoreText", "popClip",
+  "beginMask", "endMask", "beginGroup", "endGroup", "beginTile", "endTile", "beginLayer", "endLayer"];
+
+// mupdf.js (1.28.6) gives some callbacks an object that wraps MuPDF data without holding a reference
+// to it, but frees the data when the object is garbage-collected: the Font in Text.walk callbacks,
+// and the Image or Shade a device gets in fillImage, fillImageMask, clipImageMask and fillShade. The
+// data is then freed while the document still uses it, which corrupts MuPDF's memory; later calls
+// fail with "memory access out of bounds". Taking the object off the collector's list leaves the
+// data to MuPDF, which owns it. Every such callback must do this for every object it is given.
+const unowned = (mupdf, obj) => { obj.constructor._finalizer?.unregister(obj); return obj; };
+
+// Identifies a text drawing: its glyphs, their places and the matrix.
+const textKey = (mupdf, text, ctm) => {
+  let k = ctm.join(",");
+  text.walk({
+    beginSpan(font) { unowned(mupdf, font); },
+    showGlyph(font, trm, glyph) { unowned(mupdf, font); k += `|${glyph}@${trm.join(",")}`; },
+  });
+  return k;
+};
+
+// A device that numbers every fillText call, for running pages with before the real run. Returns
+// the numbers of the fillText calls followed directly by a strokeText of the same text: PDF
+// "fill and outline" text. Number the calls the same way in outlinedDevice.
+export function findFilledOutlinedText(mupdf) {
+  const found = new Set();
+  let fills = 0, last = null; // last: the previous call, if it was a fillText
+  const handlers = Object.fromEntries(CALLS.map((name) => [name, () => { last = null; }]));
+  handlers.fillText = (text, ctm) => { last = { n: fills++, key: textKey(mupdf, text, ctm) }; };
+  handlers.strokeText = (text, stroke, ctm) => { if (last && last.key === textKey(mupdf, text, ctm)) found.add(last.n); last = null; };
+  return { device: new mupdf.Device(handlers), found };
+}
+
+// A device that forwards everything to dev, but draws text as outlines when its font family (as the
+// SVG writer names it) is in families, when it is drawn as an outline, and for fillText calls whose
+// number is in filledOutlined (see findFilledOutlinedText); and drops invisible text.
+// rect is the page rectangle of the writer.
+export function outlinedDevice(mupdf, dev, families, rect, filledOutlined = new Set()) {
+  let fills = 0;
   const familyCache = new Map();
   // The family name MuPDF's SVG writer gives a font: write one span as text and read it back.
   const familyOf = (span) => {
@@ -75,17 +119,17 @@ export function outlinedDevice(mupdf, dev, families, rect) {
   const spans = (text) => {
     const out = []; let cur = null;
     text.walk({
-      beginSpan(font, trm, wmode) { cur = { font, wmode, text: new mupdf.Text() }; out.push(cur); },
-      showGlyph(font, trm, glyph, unicode, wmode) { cur.text.showGlyph(font, trm, glyph, unicode, wmode); },
+      beginSpan(font, trm, wmode) { cur = { font: unowned(mupdf, font), wmode, text: new mupdf.Text() }; out.push(cur); },
+      showGlyph(font, trm, glyph, unicode, wmode) { cur.text.showGlyph(unowned(mupdf, font), trm, glyph, unicode, wmode); },
       endSpan() { cur = null; },
     });
     return out;
   };
-  const route = (text, ctm, asText, asPath) => {
+  const route = (text, ctm, asText, asPath, all = false) => {
     const parts = spans(text);
-    if (!parts.some((s) => families.has(familyOf(s)))) return asText(text);
+    if (!all && !parts.some((s) => families.has(familyOf(s)))) { parts.forEach((s) => s.text.destroy?.()); return asText(text); }
     for (const s of parts) {
-      if (families.has(familyOf(s))) {
+      if (all || families.has(familyOf(s))) {
         // Marked as a layer, so the outlines can be told apart from other shapes later (see
         // OUTLINED_TEXT_LAYER in index.html, which turns the mark into class="glyph").
         const p = outlineOf(s, ctm);
@@ -101,15 +145,16 @@ export function outlinedDevice(mupdf, dev, families, rect) {
     strokePath: (...a) => dev.strokePath(...a),
     clipPath: (...a) => dev.clipPath(...a),
     clipStrokePath: (...a) => dev.clipStrokePath(...a),
-    fillText: (text, ctm, cs, color, alpha) => route(text, ctm, (t) => dev.fillText(t, ctm, cs, color, alpha), (p) => dev.fillPath(p, false, ctm, cs, color, alpha)),
-    strokeText: (text, stroke, ctm, cs, color, alpha) => route(text, ctm, (t) => dev.strokeText(t, stroke, ctm, cs, color, alpha), (p) => dev.strokePath(p, stroke, ctm, cs, color, alpha)),
+    fillText: (text, ctm, cs, color, alpha) => route(text, ctm, (t) => dev.fillText(t, ctm, cs, color, alpha),
+      (p) => dev.fillPath(p, false, ctm, cs, color, alpha), filledOutlined.has(fills++)),
+    strokeText: (text, stroke, ctm, cs, color, alpha) => route(text, ctm, null, (p) => dev.strokePath(p, stroke, ctm, cs, color, alpha), true),
     clipText: (...a) => dev.clipText(...a),
     clipStrokeText: (...a) => dev.clipStrokeText(...a),
-    ignoreText: (...a) => dev.ignoreText(...a),
-    fillShade: (...a) => dev.fillShade(...a),
-    fillImage: (...a) => dev.fillImage(...a),
-    fillImageMask: (...a) => dev.fillImageMask(...a),
-    clipImageMask: (...a) => dev.clipImageMask(...a),
+    ignoreText: () => {}, // invisible text: dropped (see the top of this file)
+    fillShade: (shade, ...a) => dev.fillShade(unowned(mupdf, shade), ...a),
+    fillImage: (image, ...a) => dev.fillImage(unowned(mupdf, image), ...a),
+    fillImageMask: (image, ...a) => dev.fillImageMask(unowned(mupdf, image), ...a),
+    clipImageMask: (image, ...a) => dev.clipImageMask(unowned(mupdf, image), ...a),
     popClip: () => dev.popClip(),
     beginMask: (...a) => dev.beginMask(...a),
     endMask: () => dev.endMask(),

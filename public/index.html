@@ -196,7 +196,7 @@
 <script type="module">
 import { bakeGeometry, applyEdits } from "./flatten.js";
 import { svgToLbrn2, PALETTE_HEX } from "./lbrn2.js";
-import { outlinedDevice, OUTLINED_TEXT_LAYER } from "./outline-fonts.js";
+import { outlinedDevice, findFilledOutlinedText, OUTLINED_TEXT_LAYER } from "./outline-fonts.js";
 const MUPDF_URL = "https://cdn.jsdelivr.net/npm/mupdf@1.28.6/dist/mupdf.js";
 const PT_TO_MM = 25.4 / 72;
 const OUTLINE_STROKE_MM = 0.2; // "Outline thick lines": thinner lines stay lines
@@ -385,7 +385,15 @@ function docToSvg(doc, textAsPath, cropPages, outlineFamilies = null) {
     const opts = (textAsPath ? "text=path" : "text=text") + ",no-reuse-images";
     writer = new mupdf.DocumentWriter(buf, "svg", opts);
     dev = writer.beginPage([0, 0, width, height]);
-    if (outlineFamilies?.size) outlined = outlinedDevice(mupdf, dev, outlineFamilies, [0, 0, width, height]);
+    // Text kept as text goes through outlinedDevice, which outlines what SVG text can't show (missing
+    // fonts, text drawn as an outline) and drops invisible text. A first run of every page finds the
+    // "fill and outline" text, so its fill can be outlined along with its outline.
+    if (!textAsPath) {
+      const scan = findFilledOutlinedText(mupdf);
+      try { for (const { page, x0, y0, top } of pages) page.run(scan.device, mupdf.Matrix.translate(-x0, top - y0)); }
+      finally { scan.device.close(); scan.device.destroy?.(); }
+      outlined = outlinedDevice(mupdf, dev, outlineFamilies ?? new Set(), [0, 0, width, height], scan.found);
+    }
     for (const { page, x0, y0, x1, y1, top } of pages) {
       const m = mupdf.Matrix.translate(-x0, top - y0);
       // Clip each page to its own box; bakeGeometry() then cuts anything drawn outside it.
@@ -398,6 +406,7 @@ function docToSvg(doc, textAsPath, cropPages, outlineFamilies = null) {
       page.run(outlined ?? dev, m);
       if (cropPages) dev.popClip();
     }
+    outlined?.close();
     writer.endPage();
     writer.close();
     const boxes = pages.map(({ x0, y0, x1, y1, top }) => ({ y: top, w: x1 - x0, h: y1 - y0 }));

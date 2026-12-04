@@ -68,7 +68,7 @@ if (!process.argv.slice(2).length) {
   const saved = path.join(outDir, "multipage.svg"), savedAt = fs.statSync(saved).mtimeMs;
   const oldSrc = await page.$eval(".card img", (img) => img.src);
   await page.click("#optOutline"); // "Download automatically" is still on
-  await page.waitForFunction((src) => document.querySelector(".card img")?.src !== src
+  await page.waitForFunction((src) => (document.querySelector(".card img")?.src ?? src) !== src
     && /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 }, oldSrc);
   await new Promise((r) => setTimeout(r, 1500));
   if (fs.statSync(saved).mtimeMs !== savedAt) throw new Error("a rebuild after an option change must not save the file again");
@@ -111,8 +111,9 @@ if (!process.argv.slice(2).length) {
   const rebuilt = async (act) => {
     const src = await page.$eval(".card img", (img) => img.src);
     await act();
-    await page.waitForFunction((s) => document.querySelector(".card img")?.src !== s
-      && /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 }, src);
+    // A new preview, not just none: while the card is rebuilt, the status can still say Done.
+    await page.waitForFunction((s) => { const img = document.querySelector(".card img");
+      return img && img.src !== s && /Done|failed/.test(document.getElementById("status").textContent); }, { timeout: 60000 }, src);
     return page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
   };
   // "Outline just these fonts": the three display fonts become shapes, the rest stays text.
@@ -187,6 +188,27 @@ if (!process.argv.slice(2).length) {
   await toLbrn2("features-knockout", { wantText: true });
   console.log(`knockout: ${evenodd(cutText) - plain} shapes cut, the same with text editable`);
   await rebuilt(() => page.click("#optKnockout"));
+
+  // Reflow (page 3, text editable): ON keeps one x per line, so the letter-spaced heading becomes
+  // one position; OFF keeps every letter's x. Columns stay separate pieces either way.
+  const tspan = (s, re) => [...s.matchAll(/<tspan\b[^>]*\sx="([^"]*)"[^>]*>([^<]*)<\/tspan>/g)].filter((m) => re.test(m[2]))
+    .map((m) => ({ xs: m[1].trim().split(/[\s,]+/).length, text: m[2] }));
+  const flowed = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
+  // Text effects (page 3, text editable): invisible text is dropped; text drawn as an outline, and
+  // "fill and outline" text, become shapes (glyph-marked) instead of solid text.
+  if (/Searchable hidden words/.test(flowed)) throw new Error("invisible text should be dropped from editable text");
+  if (/>(Outline only|Fill \+ outline)</.test(flowed)) throw new Error("outlined text should become shapes, not text");
+  const strokedGlyphs = (flowed.match(/<path class="glyph"[^>]*stroke="#0000ff"/g) || []).length;
+  if (!strokedGlyphs) throw new Error("outline-only text should be kept as outlined shapes");
+  console.log(`text effects: invisible text dropped; outline-only and fill-and-outline text drawn as shapes (${strokedGlyphs} outlined)`);
+  const heading = tspan(flowed, /^SPACED OUT$/);
+  if (heading.length !== 1 || heading[0].xs !== 1) throw new Error(`Reflow ON: "SPACED OUT" should be one tspan with one x: ${JSON.stringify(heading)}`);
+  if (tspan(flowed, /Coaster.*4\.50/).length) throw new Error("Reflow ON: table columns should stay separate pieces");
+  const exact = await rebuilt(() => page.click("#optReflow"));
+  const kept = tspan(exact, /^SPACED OUT$/);
+  if (kept.length !== 1 || kept[0].xs !== 10) throw new Error(`Reflow OFF: "SPACED OUT" should keep 10 x positions: ${JSON.stringify(kept)}`);
+  await rebuilt(() => page.click("#optReflow"));
+  console.log("reflow: ON gives the letter-spaced heading one x and keeps the columns apart; OFF keeps every letter's x");
 }
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();
