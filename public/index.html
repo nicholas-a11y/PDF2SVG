@@ -39,6 +39,8 @@
   .opts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 2px 0; color: var(--muted); font-size: 14px; }
   .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
   .opts label[hidden], .opts[hidden] { display: none; }
+  #optNotes { flex-basis: 100%; color: var(--warn); font-size: 13px; display: grid; gap: 2px; }
+  #optNotes:empty { display: none; }
   #status { margin: 20px 2px 0; min-height: 1.5em; }
   #status.err { color: var(--err); }
   #results { display: grid; gap: 12px; margin-top: 12px; }
@@ -124,6 +126,7 @@
     <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving the result matches what the PDF shows. Turn off to keep every shape whole, with overlaps."><input type="checkbox" id="optKnockout"> Cut covered areas out of fills</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
     <input type="checkbox" id="optLbrn2" hidden> <!-- shown inside LightBurn, in #lbOpts -->
+    <div id="optNotes"></div> <!-- warnings about combinations of options (NOTES) -->
     <input type="checkbox" id="optOrder" hidden> <!-- project only: in #lbOpts -->
     <label id="autoOpt" title="Saves the SVG as soon as it's ready. When off, download it from the result."><input type="checkbox" id="optAuto"> Download automatically</label>
   </div>
@@ -148,6 +151,7 @@
         <label data-dep title="Each line keeps one start position, so words flow normally when you edit them. Off: every letter stays exactly where the PDF puts it.">
           <span data-opt="optReflow"></span><span>Reflow text</span>
           <small>Each line flows normally as you edit it. Off: every letter stays where the PDF put it.</small></label>
+        <small class="clash" data-note="perLetter" hidden></small>
       </div>
       <div class="col"><h4>Graphics</h4>
         <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Off: everything in the PDF, including hidden parts.">
@@ -162,6 +166,8 @@
         <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving matches what the PDF shows. Text you edit later keeps the old cut-out. Off: every shape stays whole, and overlaps are engraved twice.">
           <span data-opt="optKnockout"></span><span>Cut covered areas out of fills</span>
           <small>What's on top is cut out of the fills below, so overlaps aren't engraved twice.</small></label>
+        <small class="clash" data-note="knockText" hidden></small>
+        <small class="clash" data-note="knockClip" hidden></small>
         <label data-svg-title="A thin rectangle around each page, to line the design up on your material. In an SVG it is blue, so it lands on layer C14, which is cut unless you turn that layer off. It isn&#39;t part of the PDF."
           data-svg-small="A rectangle around each page, in blue (layer C14), to line the design up. Turn C14 off so it isn&#39;t cut."
           title="A thin rectangle around each page, to line the design up on your material. In a project it goes on tool layer T2, so it isn't cut. It isn't part of the PDF.">
@@ -176,7 +182,7 @@
           <span>Text layer</span><select id="optTextLayer"><option value="">By colour</option></select></label>
         <label data-proj class="pick" title="The layer for all lines and shapes that aren't text or images. By colour: each colour goes to its nearest layer, so cut lines and engraved fills can stay apart. One layer: everything gets the same settings in LightBurn.">
           <span>Vectors layer</span><select id="optVectorLayer"><option value="">By colour</option></select></label>
-        <small id="layerClash" class="clash" hidden>Text and shapes share a layer, so text may be hidden under filled shapes.</small>
+        <small class="clash" data-note="sharedLayer" hidden></small>
         <label data-proj class="pick" title="The layer for all photos and other images.">
           <span>Images layer</span><select id="optImageLayer"></select></label>
         <h4>Download</h4>
@@ -740,12 +746,32 @@ for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "o
   "optOrder", "optTextLayer", "optVectorLayer", "optImageLayer"])
   $(id).addEventListener("change", rebuild);
 
-// Text and shapes on the same layer: ordering by layer can't keep the text above the shapes under it.
-const syncClash = () => {
-  const text = $("optTextLayer").value;
-  $("layerClash").hidden = text === "" || text !== $("optVectorLayer").value;
+// Combinations of options worth a warning. Inside LightBurn each shows under its option
+// ([data-note] in #lbOpts); in a normal browser they are listed under the options row (#optNotes).
+const NOTES = {
+  // The holes are cut for the PDF's letters, not for the editable text that replaces them.
+  knockText: { on: () => $("optKnockout").checked && !$("optText").checked,
+    text: "Holes are cut in the shape of the PDF's letters: retyping the text, or a font that's replaced, leaves them in the wrong place." },
+  // Without cropping, hidden artwork is kept, and it cuts holes as if it were visible.
+  knockClip: { on: () => $("optKnockout").checked && !$("optClip").checked,
+    text: "Hidden artwork is kept and cuts holes too: turn on Crop to cut only what the PDF shows." },
+  // Editable text without reflow: one position per letter, so one text object per letter.
+  perLetter: { on: () => !$("optText").checked && !$("optReflow").checked,
+    text: "Every letter keeps its own position, so in LightBurn each becomes its own text object, which is slow to select and edit." },
+  // Text and shapes on one layer: ordering by layer can't keep the text above the shapes under it.
+  sharedLayer: { on: () => IN_LIGHTBURN && $("optLbrn2").checked && $("optTextLayer").value !== "" && $("optTextLayer").value === $("optVectorLayer").value,
+    text: "Text and shapes share a layer, so text may be hidden under filled shapes." },
 };
-for (const id of ["optTextLayer", "optVectorLayer"]) $(id).addEventListener("change", syncClash);
+const syncNotes = () => {
+  const active = new Set(Object.keys(NOTES).filter((k) => NOTES[k].on()));
+  for (const el of document.querySelectorAll("[data-note]")) {
+    el.textContent = NOTES[el.dataset.note].text;
+    el.hidden = !active.has(el.dataset.note);
+  }
+  $("optNotes").replaceChildren(...[...active].map((k) => Object.assign(document.createElement("div"), { textContent: "⚠ " + NOTES[k].text })));
+};
+for (const id of ["optText", "optEditable", "optReflow", "optClip", "optKnockout", "optLbrn2", "optTextLayer", "optVectorLayer"])
+  $(id).addEventListener("change", syncNotes);
 
 // "Reflow text" and "Outline missing fonts" only apply to editable text: hidden when outlines are on
 // (dimmed in the LightBurn panel, where "Keep text editable" is the reverse of "Convert text to outlines").
@@ -785,9 +811,11 @@ const syncFormatText = () => {
 };
 $("optLbrn2").addEventListener("change", () => {
   if (IN_LIGHTBURN) { applyPreset($("optLbrn2").checked ? PRESETS.lbrn2 : PRESETS.svg); syncReflow(); syncFormatText(); }
+  syncNotes();
 });
 syncFormatText();
 syncReflow();
+syncNotes();
 
 drop.addEventListener("click", () => input.click());
 drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
