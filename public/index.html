@@ -167,9 +167,9 @@
           <small>A rectangle around each page, on a tool layer (not cut), to line the design up.</small></label>
       </div>
       <div class="col"><h4>Layers</h4>
-        <label data-proj title="LightBurn draws layers further down the Cuts/Layers list on top, and outputs them later. This orders the project's layers so that what's on top in the PDF is on top in LightBurn. A layer that is both above and below another follows the larger overlap. It applies when you choose Open in LightBurn's prompt: Import keeps your project's layer order (by layer number in a new project). To keep text on top when importing, choose a high-numbered Text layer.">
+        <label data-proj title="LightBurn draws layers further down the Cuts/Layers list on top, and outputs them later. This orders the project's layers so that what's on top in the PDF is on top in LightBurn. A layer that is both above and below another follows the larger overlap. It applies when you choose Open in LightBurn's prompt: Import keeps your project's layer order (by layer number in a new project). LightBurn only asks Open or Import while the drawing is empty; once it has shapes, every result is imported. Use File &gt; New to get the choice back. To keep text on top when importing, choose a high-numbered Text layer.">
           <span data-opt="optOrder"></span><span>Order layers like the PDF</span>
-          <small>What's on top in the PDF is on top in LightBurn, when you choose Open (Import keeps your order).</small></label>
+          <small>What's on top in the PDF is on top in LightBurn, when you choose Open (Import keeps your order). LightBurn only offers Open for an empty drawing: use File &gt; New first.</small></label>
         <label data-proj class="pick" title="The layer for all text, both editable text and text drawn as shapes. By colour: each text colour goes to its nearest layer, like other shapes. When importing into a new project, higher-numbered layers are drawn on top, so a high number keeps text above filled shapes.">
           <span>Text layer</span><select id="optTextLayer"><option value="">By colour</option></select></label>
         <label data-proj class="pick" title="The layer for all lines and shapes that aren't text or images. By colour: each colour goes to its nearest layer, so cut lines and engraved fills can stay apart. One layer: everything gets the same settings in LightBurn.">
@@ -221,7 +221,9 @@ $("optAuto").checked = IN_LIGHTBURN;
 // Settings that suit each file type, applied inside LightBurn when the type is switched: a project
 // keeps text editable (outlining fonts that aren't installed), an SVG gets text as shapes.
 const PRESETS = {
-  lbrn2: { optText: false, optMissing: true, optReflow: true, optClip: true, optDash: true, optStrokes: false, optKnockout: false, optOutline: false, optOrder: true },
+  // For lasering: text as exact shapes, lines at their real width, no overlaps engraved twice, and
+  // page outlines on a tool layer to line the design up.
+  lbrn2: { optText: true, optMissing: true, optReflow: true, optClip: true, optDash: true, optStrokes: true, optKnockout: true, optOutline: true, optOrder: true },
   svg: { optText: true, optMissing: false, optReflow: true, optClip: true, optDash: true, optStrokes: false, optKnockout: false, optOutline: false, optOrder: true },
 };
 const applyPreset = (p) => { for (const [id, on] of Object.entries(p)) $(id).checked = on; };
