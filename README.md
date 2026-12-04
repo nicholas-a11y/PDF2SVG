@@ -77,6 +77,7 @@ Switching it changes the settings below to suit the file type. You can still cha
 | **Graphics: Add page outlines** | Off | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14: turn that layer off so it isn't cut. |
 | **Layers: Order layers like the PDF** | On | (project only) | Sets the order of the project's layers so that what's on top in the PDF is drawn on top in LightBurn. |
 | **Layers: Text layer** | By colour | (project only) | Puts all text on one layer of your choice. |
+| **Layers: Vectors layer** | By colour | (project only) | Puts all lines and shapes (everything but text and images) on one layer of your choice. |
 | **Layers: Images layer** | C00 | (project only) | Puts all photos and images on one layer of your choice. |
 | **Download: Import automatically** | On | On | Imports each result as soon as it's ready. |
 

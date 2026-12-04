@@ -150,16 +150,21 @@ if (!process.argv.slice(2).length) {
   await toLbrn2("features-ordered", { wantText: true, opts: { orderLayers: true } });
   const pr = priorities(lb("features-ordered"));
   if (!(pr[2] > pr[8])) throw new Error(`annotation text layer C02 should be above C08: ${JSON.stringify(pr)}`);
-  await toLbrn2("features-layers", { wantText: true, opts: { textLayer: 5, imageLayer: 7 } });
+  await toLbrn2("features-layers", { wantText: true, opts: { textLayer: 5, vectorLayer: 9, imageLayer: 7 } });
   const fl = lb("features-layers");
   if (/<Shape Type="Text" CutIndex="(?!5")/.test(fl)) throw new Error("all text should be on C05");
+  // Lines and shapes on C09; the only other vector shapes are text drawn as shapes (text layer) and
+  // image masks (tool layer T1, 30).
+  const stray = [...fl.matchAll(/<Shape Type="(?!Text"|Bitmap"|Group")(\w+)" CutIndex="(\d+)"/g)].filter((m) => !["9", "5", "30"].includes(m[2]));
+  if (stray.length) throw new Error(`all lines and shapes should be on C09: ${stray.length} on ${[...new Set(stray.map((m) => m[2]))]}`);
+  if (!/<Shape Type="(?!Text"|Bitmap"|Group")\w+" CutIndex="9"/.test(fl)) throw new Error("no shapes on C09");
   if (/<Shape Type="Bitmap" CutIndex="(?!7")/.test(fl)) throw new Error("all images should be on C07");
   await editable(false); // text as shapes: glyph paths go to the text layer too
   await toLbrn2("features-layers-outlined", { opts: { textLayer: 5 } });
   const glyphs = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()).then((s) => (s.match(/class="glyph"/g) || []).length));
   const onText = (lb("features-layers-outlined").match(/<Shape Type="Path" CutIndex="5"/g) || []).length;
   if (!glyphs || onText < glyphs) throw new Error(`${glyphs} glyph paths, only ${onText} on the text layer`);
-  console.log(`layers: C02 (priority ${pr[2]}) above C08 (${pr[8]}); text on C05, images on C07; ${glyphs} glyph paths on the text layer`);
+  console.log(`layers: C02 (priority ${pr[2]}) above C08 (${pr[8]}); text on C05, vectors on C09, images on C07; ${glyphs} glyph paths on the text layer`);
 
   // Outline thick lines: lines 0.2 mm or wider become fills; 0.5 pt (0.18 mm) lines stay lines.
   const widths = (s) => [...s.matchAll(/stroke-width="([^"]*)"/g)].map((m) => parseFloat(m[1]));

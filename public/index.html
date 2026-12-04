@@ -77,6 +77,13 @@
   #lbOpts .col label.pick { grid-template-columns: 1fr; gap: 3px; }
   #lbOpts select { font: inherit; font-size: 13px; padding: 3px 4px; border-radius: 6px; border: 1px solid var(--line);
                    background: var(--bg); color: var(--ink); }
+  #lbOpts select.rich, #lbOpts select.rich::picker(select) { appearance: base-select; }
+  #lbOpts select.rich::picker(select) { background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+                   border-radius: 6px; padding: 3px; max-height: 320px; }
+  #lbOpts select.rich option { display: flex; align-items: center; gap: 7px; padding: 2px 6px; border-radius: 4px; }
+  #lbOpts select.rich option:hover, #lbOpts select.rich option:focus-visible { background: var(--line); }
+  #lbOpts selectedcontent { display: flex; align-items: center; gap: 7px; }
+  #lbOpts .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; box-shadow: 0 0 0 1px rgb(255 255 255 / .35); }
   #lbOpts .col { padding: 10px 14px 12px; display: grid; gap: 9px; align-content: start; }
   #lbOpts .col + .col { border-left: 1px solid var(--line); }
   #lbOpts h4 + h4, #lbOpts label + h4 { margin-top: 6px; }
@@ -165,6 +172,8 @@
           <small>What's on top in the PDF is on top in LightBurn, when you choose Open (Import keeps your order).</small></label>
         <label data-proj class="pick" title="The layer for all text, both editable text and text drawn as shapes. By colour: each text colour goes to its nearest layer, like other shapes. When importing into a new project, higher-numbered layers are drawn on top, so a high number keeps text above filled shapes.">
           <span>Text layer</span><select id="optTextLayer"><option value="">By colour</option></select></label>
+        <label data-proj class="pick" title="The layer for all lines and shapes that aren't text or images. By colour: each colour goes to its nearest layer, so cut lines and engraved fills can stay apart. One layer: everything gets the same settings in LightBurn.">
+          <span>Vectors layer</span><select id="optVectorLayer"><option value="">By colour</option></select></label>
         <label data-proj class="pick" title="The layer for all photos and other images.">
           <span>Images layer</span><select id="optImageLayer"></select></label>
         <h4>Download</h4>
@@ -222,10 +231,29 @@ if (IN_LIGHTBURN) {
   for (const slot of document.querySelectorAll("#lbOpts [data-opt]")) slot.replaceWith($(slot.dataset.opt));
   Object.assign($("optLbrn2"), { className: "switch", hidden: false });
   $("optOrder").hidden = false;
-  // The layer pickers: each layer with its colour.
-  for (const sel of [$("optTextLayer"), $("optImageLayer")])
-    PALETTE_HEX.forEach((hex, i) => sel.append(Object.assign(document.createElement("option"),
-      { value: i, textContent: `■ C${String(i).padStart(2, "0")}`, style: `color:#${hex}` })));
+  // The layer pickers: each layer with its colour. Where a select can show more than text
+  // (appearance: base-select, as in LightBurn's browser), the list and the closed box show a colour
+  // square; elsewhere the option text is coloured.
+  const rich = CSS.supports("appearance", "base-select");
+  const swatch = (background) => Object.assign(document.createElement("span"), { className: "sw", style: `background:${background}` });
+  const anyColour = `conic-gradient(${["FF0000", "FF8000", "D0D000", "00A000", "00A0FF", "0000FF", "A000A0", "FF0000"].map((h) => "#" + h).join(",")})`;
+  for (const sel of [$("optTextLayer"), $("optVectorLayer"), $("optImageLayer")]) {
+    if (rich) sel.querySelector('option[value=""]')?.prepend(swatch(anyColour));
+    PALETTE_HEX.forEach((hex, i) => {
+      const o = Object.assign(document.createElement("option"), { value: i });
+      const name = `C${String(i).padStart(2, "0")}`;
+      if (rich) o.append(swatch("#" + hex), name);
+      else Object.assign(o, { textContent: `■ ${name}`, style: `color:#${hex}` });
+      sel.append(o);
+    });
+    // The closed box: <selectedcontent> copies the chosen option, so add it once the options are complete.
+    if (rich) {
+      sel.classList.add("rich");
+      const button = Object.assign(document.createElement("button"), { type: "button" });
+      button.append(document.createElement("selectedcontent"));
+      sel.prepend(button);
+    }
+  }
   document.querySelector(".opts").hidden = true;
   $("lbOpts").hidden = false;
   $("optLbrn2").checked = true;
@@ -577,7 +605,7 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes 
 function makeProject(name, svg) {
   try {
     const layer = (id) => ($(id).value === "" ? null : +$(id).value);
-    const text = svgToLbrn2(svg, { orderLayers: $("optOrder").checked, textLayer: layer("optTextLayer"), imageLayer: layer("optImageLayer") ?? 0 });
+    const text = svgToLbrn2(svg, { orderLayers: $("optOrder").checked, textLayer: layer("optTextLayer"), vectorLayer: layer("optVectorLayer"), imageLayer: layer("optImageLayer") ?? 0 });
     const blob = new Blob([text], { type: "application/octet-stream" });
     return { name, blob, shapes: (text.match(/<Shape Type="(?!Group)/g) || []).length };
   } catch (err) {
@@ -701,7 +729,7 @@ function convertAll(getPdfs, auto) {
 }
 
 for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "optStrokes", "optKnockout", "optOutline", "optLbrn2",
-  "optOrder", "optTextLayer", "optImageLayer"])
+  "optOrder", "optTextLayer", "optVectorLayer", "optImageLayer"])
   $(id).addEventListener("change", rebuild);
 
 // "Reflow text" and "Outline missing fonts" only apply to editable text: hidden when outlines are on

@@ -91,8 +91,10 @@ function imageSize(bytes) {
 //   orderLayers: give each layer a priority so that layers drawn later in the PDF are on top, as
 //     LightBurn stacks overlapping shapes by layer priority (and outputs them in that order).
 //   textLayer: put all text (editable, and drawn as shapes) on this layer instead of by colour.
+//   vectorLayer: put all other lines and shapes on this layer instead of by colour (page outlines
+//     stay on T2).
 //   imageLayer: the layer for images.
-export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, imageLayer = 0 } = {}) {
+export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vectorLayer = null, imageLayer = 0 } = {}) {
   const P = window.paper;
   P.setup(new P.Size(1, 1)); // headless Paper project, used only to read path data
 
@@ -272,7 +274,7 @@ export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, ima
       if (!stroke && !fill) continue;
       const outline = !!el.closest("#page-outlines");
       const glyph = el.classList.contains("glyph");
-      const layer = outline ? T2 : glyph && textLayer !== null ? textLayer : pick(stroke || fill);
+      const layer = outline ? T2 : glyph ? textLayer ?? pick(stroke || fill) : vectorLayer ?? pick(stroke || fill);
       const s = pathShape(pathData(el), matrixOf(el), layer);
       if (!s) continue;
       useLayer(layer, !stroke && !outline);
