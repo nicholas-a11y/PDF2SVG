@@ -16,7 +16,10 @@ const EPS = 1e-6;
 //     otherwise leaves clips where MuPDF puts them. A mask hides part of a photo without changing it.
 //   wantEdits: return { svg, edits } instead of the SVG, edits being what knockout changed (see
 //     applyEdits, which carries them over to the same drawing with editable text).
-export function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrokes = 0, knockout = false, imageMasks = false, wantEdits = false } = {}) {
+//   onProgress(done, total, stage): how far it has got; stage is "paths" (clips, dashes, thick
+//     lines), "reading" (knockout reading the drawing) or "knockout" (shapes being cut).
+// Async: knockout runs in workers. edits.failed counts shapes knockout had to leave whole.
+export async function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrokes = 0, knockout = false, imageMasks = false, wantEdits = false, onProgress } = {}) {
   if (!clip && !dashes && !outlineStrokes && !knockout && !imageMasks) return wantEdits ? { svg: svgText, edits: new Map() } : svgText;
   const P = window.paper;
   P.setup(new P.Size(1, 1)); // headless Paper project, used only for geometry
@@ -71,7 +74,9 @@ export function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrok
       return out;
     };
 
-    for (const el of [...svg.querySelectorAll("path")]) {
+    const paths = [...svg.querySelectorAll("path")], pause = pauser(onProgress, "paths");
+    for (const [n, el] of paths.entries()) {
+      await pause(n, paths.length);
       if (el.closest(skip)) continue;
       const style = getComputedStyle(el);
       const filled = style.fill !== "none";
@@ -166,7 +171,7 @@ export function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrok
       for (const d of [...svg.querySelectorAll("defs")]) if (!d.children.length) d.remove();
     }
 
-    const edits = knockout ? knockOut(P, svg, toPaper, skip) : new Map();
+    const edits = knockout ? await knockOut(P, svg, toPaper, skip, onProgress) : new Map();
     const out = new XMLSerializer().serializeToString(svg);
     return wantEdits ? { svg: out, edits } : out;
   } finally {
@@ -263,11 +268,16 @@ function outlineStroke(P, svg, el, style, item, minMm) {
 // as shapes included) and the images below it, so engraving the result matches what the PDF shows. On top means painted later
 // and filled: shapes, text drawn as shapes, images. Lines (strokes) don't cut, as their width isn't
 // kept. Returns the edits by drawable number: { d } new geometry, { clip } an image's new clip
-// (both in the element's own coordinates), or { remove: true }.
-function knockOut(P, svg, toPaper, skip) {
+// (both in the element's own coordinates), or { remove: true }; edits.failed counts the shapes
+// left whole because cutting them failed or took longer than KNOCKOUT_TASK_MS.
+// The cutting itself runs in workers (knockout-worker.js), several at once: each shape's cut only
+// uses the shapes above it as the PDF drew them, so the shapes don't depend on each other.
+async function knockOut(P, svg, toPaper, skip, onProgress) {
   const items = [];
   let index = 0;
-  for (const el of [...svg.querySelectorAll("path, image")]) {
+  const drawables = [...svg.querySelectorAll("path, image")], pause = pauser(onProgress, "reading");
+  for (const [n, el] of drawables.entries()) {
+    await pause(n, drawables.length);
     if (el.closest(skip)) continue;
     const glyph = el.tagName === "path" && el.classList.contains("glyph");
     const number = glyph ? -1 : index++;
@@ -295,34 +305,46 @@ function knockOut(P, svg, toPaper, skip) {
   }
   const edits = new Map();
   edits.count = index; // shapes and images numbered, for applyEdits to check against
-  for (let i = 0; i < items.length; i++) {
-    const t = items[i];
-    if (!t.target) continue;
-    const cutters = [];
-    for (let j = i + 1; j < items.length; j++) if (items[j].cutter && items[j].bounds.intersects(t.bounds)) cutters.push(items[j].geom);
-    if (!cutters.length) continue;
-    let result;
-    try {
-      // One subtraction of everything on top: each cutter turned clockwise (holes the other way),
-      // so together under the nonzero rule they are their union.
-      const all = new P.CompoundPath({ insert: false, fillRule: "nonzero" });
-      for (const c of cutters) {
-        const o = c.clone({ insert: false });
-        o.reorient(o.fillRule !== "evenodd", true);
-        all.addChildren((o.children ? [...o.children] : [o]).map((p) => p.clone({ insert: false })));
+  edits.failed = 0;
+  // The shapes on top that overlap each target, found through a grid of cells: comparing every pair
+  // took most of the time on long PDFs (tens of thousands of letters drawn as shapes).
+  const tasks = [];
+  if (items.length) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const { bounds: b } of items) { x0 = Math.min(x0, b.left); y0 = Math.min(y0, b.top); x1 = Math.max(x1, b.right); y1 = Math.max(y1, b.bottom); }
+    const size = Math.max(Math.sqrt(((x1 - x0) * (y1 - y0)) / items.length) * 2, 1e-3);
+    const span = (b) => [Math.floor((b.left - x0) / size), Math.floor((b.top - y0) / size), Math.floor((b.right - x0) / size), Math.floor((b.bottom - y0) / size)];
+    const grid = new Map();
+    items.forEach((it, j) => {
+      if (!it.cutter) return;
+      const [a, b, c, d] = span(it.bounds);
+      for (let x = a; x <= c; x++) for (let y = b; y <= d; y++) {
+        const k = x * 1048576 + y;
+        if (grid.has(k)) grid.get(k).push(j); else grid.set(k, [j]);
       }
-      result = t.geom.subtract(all, { insert: false });
-    } catch (e) {
-      console.warn("knockout failed for one shape, left whole:", e);
-      continue;
+    });
+    for (let i = 0; i < items.length; i++) {
+      const t = items[i];
+      if (!t.target) continue;
+      const found = new Set(), [a, b, c, d] = span(t.bounds);
+      for (let x = a; x <= c; x++) for (let y = b; y <= d; y++)
+        for (const j of grid.get(x * 1048576 + y) ?? []) if (j > i && !found.has(j) && items[j].bounds.intersects(t.bounds)) found.add(j);
+      if (found.size) tasks.push({ i, cutters: [...found].sort((p, q) => p - q) });
     }
-    if (Math.abs(Math.abs(area(result)) - Math.abs(area(t.geom))) <= 1e-6 * Math.abs(area(t.geom)) + 1e-9) continue; // nothing cut
-    if (isEmpty(result) || Math.abs(area(result)) < 1e-9) {
+  }
+  if (!tasks.length) return edits;
+  const shapes = items.map((it) => ({ d: it.geom.pathData, evenodd: it.geom.fillRule === "evenodd" }));
+  const results = await runInWorkers(shapes, tasks, onProgress);
+  for (const { i } of tasks) {
+    const t = items[i], r = results.get(i);
+    if (!r || r.same) continue;
+    if (r.failed) { console.warn("knockout failed for one shape, left whole:", r.failed); edits.failed++; continue; }
+    if (r.remove) {
       if (t.number >= 0) edits.set(t.number, { remove: true });
       t.el.remove();
       continue;
     }
-    const d = result.transform(t.ctm.inverted()).pathData;
+    const d = new P.CompoundPath({ pathData: r.d, insert: false }).transform(t.ctm.inverted()).pathData;
     if (t.el.tagName === "image") { edits.set(t.number, { clip: d }); setImageClip(svg, t.el, d); }
     else {
       if (t.number >= 0) edits.set(t.number, { d });
@@ -334,6 +356,60 @@ function knockOut(P, svg, toPaper, skip) {
 }
 
 const area = (item) => item.area ?? 0;
+
+// Long loops pause about every 50 ms so the page can repaint and show progress. A message, not
+// setTimeout, which browsers slow to once a second in a tab that isn't showing.
+function pauser(onProgress, stage) {
+  let last = performance.now();
+  return async (done, total) => {
+    if (!onProgress || performance.now() - last < 50) return;
+    onProgress(done, total, stage);
+    await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+    last = performance.now();
+  };
+}
+
+// Runs knockout tasks in a few workers at once and resolves to Map(i -> answer). A task that takes
+// longer than KNOCKOUT_TASK_MS (Paper.js can loop forever on some overlapping edges) is given up:
+// its worker is stopped, the shape is left whole ({ failed }), and a new worker takes the rest.
+const KNOCKOUT_TASK_MS = 20000, WORKER_URL = new URL("./knockout-worker.js", import.meta.url);
+function runInWorkers(shapes, tasks, onProgress) {
+  return new Promise((resolve) => {
+    const results = new Map(), queue = [...tasks];
+    // A few tasks each, so a small job doesn't start more workers than it needs.
+    const n = Math.max(1, Math.min(Math.ceil(tasks.length / 8), (navigator.hardwareConcurrency || 2) - 1, 8));
+    let running = 0;
+    const finish = (i, r) => {
+      results.set(i, r);
+      onProgress?.(results.size, tasks.length, "knockout");
+      if (results.size === tasks.length) resolve(results);
+    };
+    const start = () => {
+      const w = new Worker(WORKER_URL);
+      running++;
+      let task = null, timer = 0;
+      const next = () => {
+        task = queue.shift();
+        if (!task) { w.terminate(); running--; return; }
+        timer = setTimeout(() => {
+          w.terminate(); running--;
+          finish(task.i, { failed: `took longer than ${KNOCKOUT_TASK_MS / 1000} s` });
+          if (queue.length) start();
+        }, KNOCKOUT_TASK_MS);
+        w.postMessage({ ...task, shapes: Object.fromEntries([task.i, ...task.cutters].map((j) => [j, shapes[j]])) });
+      };
+      w.onmessage = ({ data }) => { clearTimeout(timer); finish(data.i, data); next(); };
+      w.onerror = (e) => {
+        e.preventDefault?.();
+        clearTimeout(timer); w.terminate(); running--;
+        if (task) finish(task.i, { failed: e.message || "worker error" });
+        if (queue.length) start();
+      };
+      next();
+    };
+    for (let k = 0; k < n; k++) start();
+  });
+}
 
 // Apply knockout edits (from the same drawing with text drawn as shapes) to this SVG. Returns null if
 // the drawings don't line up (a different number of shapes and images), leaving the SVG as it was.

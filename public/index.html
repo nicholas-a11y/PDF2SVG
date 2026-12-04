@@ -43,6 +43,8 @@
   #optNotes:empty { display: none; }
   #status { margin: 20px 2px 0; min-height: 1.5em; }
   #status.err { color: var(--err); }
+  #progress { display: block; width: 100%; height: 6px; margin: 20px 0 -12px; accent-color: var(--accent); }
+  #progress[hidden] { display: none; }
   #status .pages .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
   #status .pages .what { flex: 1 1 100%; }
   #status .pages .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
@@ -203,6 +205,7 @@
     </div>
   </div>
 
+  <progress id="progress" max="1" value="0" hidden></progress>
   <div id="status">Loading converter… (about 10 MB the first time, then cached)</div>
   <div id="results"></div>
 
@@ -290,6 +293,12 @@ if (IN_LIGHTBURN) {
 function setStatus(msg, isErr = false) {
   statusEl.textContent = msg;
   statusEl.className = isErr ? "err" : "";
+}
+// The bar under the status: a fraction 0..1, or null to hide it.
+function setProgress(frac) {
+  const bar = $("progress");
+  bar.hidden = frac == null;
+  if (frac != null) bar.value = frac;
 }
 
 let mupdf = null;
@@ -762,7 +771,7 @@ async function convertFile(file, auto) {
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
     const textAsPath = $("optText").checked;
-    const reading = (what) => ({ list, progress: (i, n) => setStatus(`Converting ${file.name}: ${what} page ${i + 1} of ${n}…`) });
+    const reading = (what) => ({ list, progress: (i, n) => { setStatus(`Converting ${file.name}: ${what} page ${i + 1} of ${n}…`); setProgress(i / n); } });
     const build = async (families) => {
       const r = await docToSvg(doc, textAsPath, clip, families, reading("reading"));
       r.svg = expandUses(fixUnits(r.svg));
@@ -787,18 +796,30 @@ async function convertFile(file, auto) {
       setStatus(`Converting ${file.name}: ${knockout ? "cutting covered areas out of fills" : "cutting clipped and dashed lines"}…`);
       await new Promise((r) => setTimeout(r));
       const opts = { clip, dashes, outlineStrokes, imageMasks: true };
+      let failed = 0;
+      const STAGES = { paths: "cutting clipped and dashed lines", reading: "reading shapes to cut covered areas", knockout: "cutting covered areas out of fills" };
+      const cutting = (done, total, stage) => {
+        setStatus(`Converting ${file.name}: ${STAGES[stage]}, ${done} of ${total} shapes…`);
+        setProgress(done / total);
+      };
       if (knockout && !textAsPath) {
         // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
         // shapes, then make the same cuts here.
         const asShapes = expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("finding text to cut with,"))).svg));
-        const { edits } = bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true });
-        svg = bakeGeometry(svg, opts);
+        const { edits } = await bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true, onProgress: cutting });
+        failed = edits.failed;
+        svg = await bakeGeometry(svg, { ...opts, onProgress: cutting });
         const cut = applyEdits(svg, edits);
         if (cut) svg = cut;
         else notes.push({ text: "Text couldn't be cut out of the fills below it; other shapes were.",
           title: "The drawing with text as shapes didn't line up with this one, so only shapes and images cut into the fills." });
-        if (!cut) svg = bakeGeometry(svg, { clip: false, dashes: false, knockout: true });
-      } else svg = bakeGeometry(svg, { ...opts, knockout });
+        if (!cut) svg = await bakeGeometry(svg, { clip: false, dashes: false, knockout: true, onProgress: cutting });
+      } else {
+        const r = await bakeGeometry(svg, { ...opts, knockout, wantEdits: true, onProgress: cutting });
+        svg = r.svg; failed = r.edits.failed ?? 0;
+      }
+      if (failed) notes.push({ text: `${failed} shape${failed === 1 ? " was" : "s were"} too complex to cut what's on top out of, and ${failed === 1 ? "was" : "were"} left whole.`,
+        title: "Cut covered areas out of fills: cutting these shapes failed or took too long, so they keep their full outline and may be engraved twice where something covers them." });
     }
     if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
@@ -864,6 +885,7 @@ function convertAll(getPdfs, auto) {
       console.error(e);
       setStatus("Conversion failed: " + (e.message || e), true);
     } finally {
+      setProgress(null);
       if (--queued === 0) drop.classList.remove("busy");
     }
   });
