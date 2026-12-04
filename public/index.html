@@ -315,17 +315,29 @@ function markOutlinedText(svg) {
   return out + svg.slice(at);
 }
 
+// A letter's contours are closed shapes in the font, but MuPDF writes a Z only after the last one, so
+// the outer edge of "e", "o" or "a" stays open where its hole starts. The fill is the same either way;
+// closed, every contour cuts as a closed path. MuPDF writes glyphs with absolute M only; anything else
+// is left as it is.
+function closeContours(d) {
+  if (/m/.test(d)) return d;
+  return d.split(/(?=M)/).map((p) => (!p.trim() || /[Zz]\s*$/.test(p) ? p : p + "Z")).join("");
+}
+
 // Replace each <use href="#id"> that points at a plain <path> (glyphs, in <defs>) or an <image>
 // (MuPDF writes a repeated image once and <use>s it again) with a copy of that element.
 // Not every importer resolves <use>, and each image copy needs its own clip (see flatten.js),
 // so this makes the file safe to import anywhere.
+
 function expandUses(svg) {
   svg = markOutlinedText(svg);
   const defs = new Map();
   // Glyphs (MuPDF names them font_N_N) are marked class="glyph", so text drawn as shapes can still
   // be told apart from other shapes (for the project file's text layer, and for knockout).
-  for (const m of svg.matchAll(/<path id="([^"]+)" d="([^"]*)"\s*\/>/g))
-    defs.set(m[1], `<path${/^font_/.test(m[1]) ? ' class="glyph"' : ""} d="${m[2]}"`);
+  for (const m of svg.matchAll(/<path id="([^"]+)" d="([^"]*)"\s*\/>/g)) {
+    const glyph = /^font_/.test(m[1]);
+    defs.set(m[1], `<path${glyph ? ' class="glyph"' : ""} d="${glyph ? closeContours(m[2]) : m[2]}"`);
+  }
   for (const m of svg.matchAll(/<image id="([^"]+)"([^>]*?)\s*\/>/g)) defs.set(m[1], `<image${m[2]}`);
   if (!defs.size) return svg;
   const used = new Set();

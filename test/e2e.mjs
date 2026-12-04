@@ -59,6 +59,14 @@ for (const p of pdfs) {
   await toLbrn2(path.basename(p, ".pdf"));
 }
 
+// Letters drawn as shapes: every contour closed (the outer edge of "e", "o", "a" too, not only the last).
+if (!process.argv.slice(2).length) {
+  const ds = [...fs.readFileSync(path.join(outDir, "features.svg"), "utf8").matchAll(/<path class="glyph" d="([^"]*)"/g)].map((m) => m[1]);
+  const open = ds.filter((d) => d.split(/(?=[Mm])/).some((p) => p.trim() && !/[Zz]\s*$/.test(p)));
+  if (!ds.length || open.length) throw new Error(`${open.length} of ${ds.length} letters have an open contour, e.g. ${open[0]?.slice(0, 80)}`);
+  console.log(`letters: all ${ds.length} have closed contours`);
+}
+
 // Crop off: photos cropped to a shape still get their mask (only the page edge no longer crops).
 if (!process.argv.slice(2).length) {
   await page.$eval("#optClip", (e) => { e.checked = false; e.dispatchEvent(new Event("change")); });
