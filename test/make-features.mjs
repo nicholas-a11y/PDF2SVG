@@ -1,4 +1,4 @@
-// Writes test/features.pdf: a 3-page PDF. Page 1 holds the PDF features that tend to go wrong in
+// Writes test/features.pdf, and the same file as public/demo/features.pdf (the site's Demo PDF): a 3-page PDF. Page 1 holds the PDF features that tend to go wrong in
 // PDF -> SVG -> laser software; page 2 shows what each output option changes; page 3 shows text:
 // fonts, styles and the text options. Each box says what it contains and what each option changes,
 // so results converted with different options can be compared side by side.
@@ -22,11 +22,12 @@ const MORE = { F4: "Times-Roman", F5: "Helvetica-Oblique", F6: "Helvetica-BoldOb
   F9: "Times-BoldItalic", F10: "Courier-Bold", F11: "Courier-Oblique", F12: "Courier-BoldOblique" };
 const moreFonts = Object.entries(MORE).map(([k, n]) => `/${k} ${ref(std(n))}`).join(" ");
 
-// 96x64 RGB photo-like bitmap (smooth colour field with a dark disc), uncompressed
-const IW = 96, IH = 64;
+// 384x256 RGB photo-like bitmap (smooth colour field with a dark disc), uncompressed here, compressed
+// on save. Laser software crops a photo on its own pixel grid, so a coarse photo gives stepped edges.
+const IW = 384, IH = 256;
 let px = "";
 for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
-  const d = Math.hypot(x - 60, y - 30) < 16;
+  const d = Math.hypot(x - 240, y - 120) < 64;
   px += String.fromCharCode(d ? 30 : (x * 255 / (IW - 1)) | 0, d ? 30 : (y * 255 / (IH - 1)) | 0, d ? 60 : 160);
 }
 const image = add(stream(`/Type /XObject /Subtype /Image /Width ${IW} /Height ${IH} /ColorSpace /DeviceRGB /BitsPerComponent 8`, px));
@@ -347,4 +348,6 @@ for (const [key, [name, file]] of Object.entries(EMBED)) {
   fontDict.put(key, pdf.addSimpleFont(new mupdf.Font(name, new Uint8Array(await r.arrayBuffer())), "Latin"));
 }
 pdf.subsetFonts();
-fs.writeFileSync(new URL("features.pdf", import.meta.url), pdf.saveToBuffer("garbage=compact,compress").asUint8Array());
+const bytes = pdf.saveToBuffer("garbage=compact,compress").asUint8Array();
+fs.writeFileSync(new URL("features.pdf", import.meta.url), bytes);
+fs.writeFileSync(new URL("../public/demo/features.pdf", import.meta.url), bytes); // the site's Demo PDF

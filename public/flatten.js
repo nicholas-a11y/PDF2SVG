@@ -12,10 +12,12 @@ const EPS = 1e-6;
 //   outlineStrokes: lines at least this wide (in mm on the page) become filled shapes of their
 //     outline; 0 = off. Uses paperjs-offset (global paperjsOffset).
 //   knockout: cut what's painted on top out of the filled shapes and images below it (see knockOut).
+//   imageMasks: give every clipped image one clip of its own (its mask), even with clip off, which
+//     otherwise leaves clips where MuPDF puts them. A mask hides part of a photo without changing it.
 //   wantEdits: return { svg, edits } instead of the SVG, edits being what knockout changed (see
 //     applyEdits, which carries them over to the same drawing with editable text).
-export function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrokes = 0, knockout = false, wantEdits = false } = {}) {
-  if (!clip && !dashes && !outlineStrokes && !knockout) return wantEdits ? { svg: svgText, edits: new Map() } : svgText;
+export function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrokes = 0, knockout = false, imageMasks = false, wantEdits = false } = {}) {
+  if (!clip && !dashes && !outlineStrokes && !knockout && !imageMasks) return wantEdits ? { svg: svgText, edits: new Map() } : svgText;
   const P = window.paper;
   P.setup(new P.Size(1, 1)); // headless Paper project, used only for geometry
 
@@ -114,12 +116,13 @@ export function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrok
       if (outlineStrokes && style.stroke !== "none") outlineStroke(P, svg, el, style, item, outlineStrokes);
     }
 
-    if (clip) {
+    if (clip || imageMasks) {
       // Images can't be cut like paths. Instead, all clips that apply to an image (its own and its
       // ancestors') are combined into one region, trimmed to the image, and attached to the <image>
       // itself as a single-path clipPath in the image's own coordinates. Laser software is more likely
       // to honour a clip there (as an image mask) than on a parent <g>, which is where MuPDF
-      // puts them. Images entirely outside their clip (e.g. off the page) are removed.
+      // puts them. Images entirely outside their clip (e.g. off the page) are removed. Without clip,
+      // the other clips stay as they are and nothing is removed: only the images get their own.
       const imageClips = [];
       for (const img of [...svg.querySelectorAll("image")]) {
         if (img.closest(skip)) continue;
@@ -138,24 +141,27 @@ export function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrok
           cut = true;
           if (isEmpty(area)) { area = null; break; }
         }
-        if (!area) { img.remove(); continue; }
+        if (!area) { if (clip) img.remove(); continue; }
         if (cut) imageClips.push({ img, d: area.transform(ctm.inverted()).pathData });
       }
-      for (const n of [...svg.querySelectorAll("[clip-path]")]) n.removeAttribute("clip-path");
-      for (const cp of [...svg.querySelectorAll("clipPath")]) cp.remove();
+      if (clip) {
+        for (const n of [...svg.querySelectorAll("[clip-path]")]) n.removeAttribute("clip-path");
+        for (const cp of [...svg.querySelectorAll("clipPath")]) cp.remove();
+      }
       if (imageClips.length) {
         const NS = "http://www.w3.org/2000/svg";
         let defs = svg.querySelector(":scope > defs");
         if (!defs) svg.insertBefore(defs = document.createElementNS(NS, "defs"), svg.firstChild);
-        imageClips.forEach(({ img, d }, i) => {
+        let n = 0;
+        for (const { img, d } of imageClips) {
           const cp = document.createElementNS(NS, "clipPath");
-          cp.id = `image_clip_${i + 1}`;
+          do cp.id = `image_clip_${++n}`; while (svg.querySelector(`[id="${cp.id}"]`));
           const p = cp.appendChild(document.createElementNS(NS, "path"));
           p.setAttribute("clip-rule", "evenodd");
           p.setAttribute("d", d);
           defs.appendChild(cp);
           img.setAttribute("clip-path", `url(#${cp.id})`);
-        });
+        }
       }
       for (const d of [...svg.querySelectorAll("defs")]) if (!d.children.length) d.remove();
     }

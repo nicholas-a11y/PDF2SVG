@@ -15,11 +15,11 @@ It was designed for people using software like LightBurn, and so far it has been
 
 ## Try it with the demo PDF
 
-Download [**pdf2svg-demo.pdf**](public/demo/pdf2svg-demo.pdf) (3 pages). Import it into your laser software directly, then convert it on the website and import the SVG. Each box on the demo pages says what you should see, so you can compare the two results side by side:
+Download [**features.pdf**](public/demo/features.pdf) (3 pages). Import it into your laser software directly, then convert it on the website and import the SVG. Convert it again with different options to see what each one changes. Each box says what it contains and what each option changes, so you can compare the results side by side:
 
-- **Page 1, Text:** everyday fonts, bold and italic, a decorative font, a table, angled text, small print, a name tag.
-- **Page 2, Graphics:** a photo, a colour fade, dashed lines, artwork and photos cropped to shapes, colours, shapes with holes, a hidden layer, a PDF comment, and artwork running off the page.
-- **Page 3, Size and limits:** a 100 × 50 mm rectangle to measure, a scanned note, and the known limitations below.
+- **Page 1, PDF features:** photos (also rotated and mirrored), artwork cropped to shapes, colour fades, dashed lines, a hidden layer, a PDF comment, and artwork running off the page.
+- **Page 2, Options:** one box per option: thick lines, covered areas, layer order, and the text, shape and image layers.
+- **Page 3, Text:** standard fonts and fonts few computers have, bold and italic, text effects, invisible text, and letter-spaced, justified and column text for Reflow.
 
 ## What it does
 
@@ -40,7 +40,7 @@ Hover over an option, or a warning on a result, for a short explanation. If you 
 | **Convert text to outlines** (on) | Text becomes shapes, so it looks exactly like the PDF on any computer. Turn it off to keep text editable. Editable text needs the same fonts installed, or another font is used instead. |
 | **Reflow text** (on; shown when outlines are off) | Each line of editable text keeps one start position, so the words flow normally when you edit them. Turn it off to keep every letter exactly where the PDF puts it. |
 | **Outline missing fonts** (off; shown when outlines are off) | Text in fonts that aren't installed on your computer becomes shapes, so it still looks like the PDF. All other text stays editable. |
-| **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and keeps photos cropped to their shape. Turn it off to get everything in the PDF, including hidden parts. |
+| **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and removes photos that are entirely hidden. Turn it off to get everything in the PDF, including hidden parts. Photos cropped to a shape stay cropped either way, as the whole photo with a clip (an image mask in laser software). |
 | **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
 | **Outline thick lines** (off) | Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave the way the PDF shows them. Thinner lines stay lines, for cutting. |
 | **Cut covered areas out of fills** (off) | Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes and photos below it, so an engraving matches what the PDF shows instead of engraving overlaps twice. Lines don't cut. |
@@ -70,7 +70,7 @@ Switching it changes the settings below to suit the file type. You can still cha
 | **Text: Keep text editable** | Off | Off | Text you can retype, with its font. Needs the PDF's fonts installed. In the SVG some styles, such as italic, may not come through LightBurn's SVG import. Off: text becomes shapes that look exactly like the PDF. |
 | **Text: Outline missing fonts** | On | Off | Text in fonts your computer doesn't have becomes shapes; the rest stays editable. |
 | **Text: Reflow text** | On | On | Each line flows normally as you edit it. Off: every letter stays where the PDF puts it. |
-| **Graphics: Crop hidden and off-page artwork** | On | On | Keeps only what the PDF shows. Photos cropped to a shape stay cropped. |
+| **Graphics: Crop hidden and off-page artwork** | On | On | Keeps only what the PDF shows. Cropped photos keep their mask either way. |
 | **Graphics: Split dashed lines into dashes** | On | On | Each dash cuts as a dash. Off: a dashed line is one solid line. |
 | **Graphics: Outline thick lines** | On | Off | Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines. |
 | **Graphics: Cut covered areas out of fills** | On | Off | What's on top is cut out of the fills below, so overlaps aren't engraved twice. Text you edit afterwards keeps the old cut-out. |
@@ -123,16 +123,16 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | `public/outline-fonts.js` | Draws text in chosen fonts as outlines while other text stays text, for "Outline missing fonts" (a MuPDF device between the page and the SVG writer). |
 | `public/lbrn2.js` | Converts the final SVG into a LightBurn project file (.lbrn2), for "Import as LightBurn project". |
 | `public/vendor/` | Paper.js 0.12.18 and paperjs-offset 2.2.2 (both MIT) with their licences, self-hosted. |
-| `public/demo/pdf2svg-demo.pdf` | The 3-page demo PDF, generated by `test/make-demo.mjs`, served with the site. |
-| `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs and the demo, saves SVGs and .lbrn2 files to `test/out/`. |
-| `test/make-demo.mjs` | Generates the demo PDF. Labels are drawn as outlines so they survive any import. |
-| `test/make-features.mjs` | Generates `test/features.pdf`. Page 1: images (also rotated and mirrored), clipping, gradients, dashes, layers, annotations, off-page content. Page 2: one box per output option (thick lines, covered areas, layer order, text and image layers). Page 3: text: standard and rarely installed fonts, bold and italic, text effects, invisible text, and reflow on letter-spaced, justified and column text. Each box says what it contains and what each option changes. |
+| `public/demo/features.pdf` | The demo PDF, served with the site: a copy of `test/features.pdf`, written by `test/make-features.mjs`. |
+| `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs, saves SVGs and .lbrn2 files to `test/out/`. |
+| `test/make-demo.mjs` | Generates `test/pdf2svg-demo.pdf`, the earlier demo, kept as a test. Labels are drawn as outlines so they survive any import. |
+| `test/make-features.mjs` | Generates `test/features.pdf` and the demo copy in `public/demo/`. Page 1: images (also rotated and mirrored), clipping, gradients, dashes, layers, annotations, off-page content. Page 2: one box per output option (thick lines, covered areas, layer order, text and image layers). Page 3: text: standard and rarely installed fonts, bold and italic, text effects, invisible text, and reflow on letter-spaced, justified and column text. Each box says what it contains and what each option changes. |
 | `test/make-clipped-images.mjs` | Generates `test/clipped-images.pdf`: photos clipped in the ways PDFs commonly do it. |
 | `test/make-fonts.mjs` | Generates `test/fonts.pdf`: standard fonts in every style, mixed styles, a table, rarely installed embedded fonts. |
 | `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
 | `wrangler.jsonc` | Cloudflare Worker config: static assets from `public/`, custom domain. |
 
-The generators for the demo, `features.pdf` and `fonts.pdf` download OFL fonts from google/fonts and need `npm install` (MuPDF.js).
+The generators for `features.pdf` (the demo), `pdf2svg-demo.pdf` and `fonts.pdf` download OFL fonts from google/fonts and need `npm install` (MuPDF.js).
 
 ### Develop
 

@@ -26,7 +26,7 @@ console.log("converter loaded");
 if (await page.$eval("#optAuto", (e) => e.checked)) throw new Error("Download automatically should be off by default in a normal browser");
 await page.$eval("#optAuto", (e) => { e.checked = true; }); // save every SVG to test/out/
 
-const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/features.pdf", "test/multipage.pdf", "test/fonts.pdf", "test/clipped-images.pdf", "public/demo/pdf2svg-demo.pdf"];
+const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/features.pdf", "test/multipage.pdf", "test/fonts.pdf", "test/clipped-images.pdf", "test/pdf2svg-demo.pdf"];
 const input = await page.$("#file");
 
 // The card's SVG as a native project (test/out/<name>.lbrn2), with a few sanity checks.
@@ -59,6 +59,20 @@ for (const p of pdfs) {
   await toLbrn2(path.basename(p, ".pdf"));
 }
 
+// Crop off: photos cropped to a shape still get their mask (only the page edge no longer crops).
+if (!process.argv.slice(2).length) {
+  await page.$eval("#optClip", (e) => { e.checked = false; e.dispatchEvent(new Event("change")); });
+  await input.uploadFile(path.resolve(root, "test/clipped-images.pdf"));
+  await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
+  await toLbrn2("clipped-images-nocrop");
+  const masks = (f) => (fs.readFileSync(path.join(outDir, f), "utf8").match(/ MaskID="/g) || []).length;
+  const on = masks("clipped-images.lbrn2"), off = masks("clipped-images-nocrop.lbrn2");
+  if (off !== on - 1) throw new Error(`Crop off should keep every mask but the page-edge one: ${off} masks, ${on} with Crop on`);
+  console.log(`crop off: ${off} of ${on} image masks kept (the page-edge crop goes)`);
+  await page.$eval("#optClip", (e) => { e.checked = true; e.dispatchEvent(new Event("change")); });
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
 // Page outlines: one rectangle per page, added after cropping so none is cut away.
 // Switched on after converting: the result must rebuild, without saving it again.
 if (!process.argv.slice(2).length) {
@@ -86,7 +100,7 @@ if (!process.argv.slice(2).length) {
   // Text kept as text: real Text shapes, with their style.
   await page.click("#optOutline");
   await page.$eval("#optText", (e) => { e.checked = false; e.dispatchEvent(new Event("change")); });
-  for (const p of ["test/fonts.pdf", "public/demo/pdf2svg-demo.pdf"]) {
+  for (const p of ["test/fonts.pdf", "test/pdf2svg-demo.pdf"]) {
     await input.uploadFile(path.resolve(root, p));
     await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 });
     await toLbrn2(path.basename(p, ".pdf") + "-text", { wantText: true });

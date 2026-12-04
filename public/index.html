@@ -108,7 +108,7 @@
   <h1 id="title">PDF to SVG</h1>
   <p class="sub"><span id="intro">Turn a PDF into an SVG for laser software, at true size. </span>Runs in your browser; your file isn't uploaded.<br>
     <a href="https://github.com/nicholas-a11y/PDF2SVG#readme" target="_blank" rel="noopener">How it works</a> ·
-    <a id="demoLink" href="demo/pdf2svg-demo.pdf" download>Demo PDF</a></p>
+    <a id="demoLink" href="demo/features.pdf" download>Demo PDF</a></p>
 
   <div id="drop" tabindex="0" role="button">
     <strong>Drop a PDF here</strong>
@@ -120,7 +120,7 @@
     <label title="Text becomes shapes, so it looks exactly like the PDF on any computer. Turn off to keep text editable (needs the same fonts installed)."><input type="checkbox" id="optText" checked> Convert text to outlines</label>
     <label id="reflowOpt" hidden title="Each line keeps one start position, so words flow normally when you edit them. Turn off to keep every letter exactly where the PDF puts it."><input type="checkbox" id="optReflow" checked> Reflow text</label>
     <label id="missingOpt" hidden title="Text in fonts that aren't installed on this computer becomes shapes, so it looks like the PDF. All other text stays editable."><input type="checkbox" id="optMissing"> Outline missing fonts</label>
-    <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Turn off to get everything, including hidden parts."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
+    <label title="Cuts lines and shapes down to what's visible in the PDF, and removes photos that are entirely hidden. Turn off to get everything, including hidden parts. Photos cropped to a shape stay cropped either way: the whole photo is kept, with a mask."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label title="Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave like the PDF shows them. Thinner lines stay lines, for cutting. Turn off to keep every line as a line (its width isn't kept)."><input type="checkbox" id="optStrokes"> Outline thick lines</label>
     <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving the result matches what the PDF shows. Turn off to keep every shape whole, with overlaps."><input type="checkbox" id="optKnockout"> Cut covered areas out of fills</label>
@@ -154,9 +154,9 @@
         <small class="clash" data-note="perLetter" hidden></small>
       </div>
       <div class="col"><h4>Graphics</h4>
-        <label title="Cuts lines and shapes down to what's visible in the PDF, and keeps photos cropped to their shape. Off: everything in the PDF, including hidden parts.">
+        <label title="Cuts lines and shapes down to what's visible in the PDF, and removes photos that are entirely hidden. Off: everything in the PDF, including hidden parts. Photos cropped to a shape stay cropped either way: the whole photo is kept, with a mask.">
           <span data-opt="optClip"></span><span>Crop hidden and off-page artwork</span>
-          <small>Keeps only what the PDF shows. Photos cropped to a shape stay cropped.</small></label>
+          <small>Keeps only what the PDF shows. Cropped photos keep their mask either way.</small></label>
         <label title="Each dash becomes its own line, so it cuts as a dash. Off: a dashed line is one line, which cuts solid.">
           <span data-opt="optDash"></span><span>Split dashed lines into dashes</span>
           <small>Each dash cuts as a dash. Off: a dashed line is one solid line.</small></label>
@@ -656,10 +656,10 @@ async function convertFile(file, auto) {
     const notes = []; // shown on the result: { text, title }
     if (!textAsPath && $("optReflow").checked) svg = flowText(svg);
     const outlineStrokes = $("optStrokes").checked ? OUTLINE_STROKE_MM : 0, knockout = $("optKnockout").checked;
-    if (clip || dashes || outlineStrokes || knockout) {
+    {
       setStatus(`Converting ${file.name}: ${knockout ? "cutting covered areas out of fills" : "cutting clipped and dashed lines"}…`);
       await new Promise((r) => setTimeout(r));
-      const opts = { clip, dashes, outlineStrokes };
+      const opts = { clip, dashes, outlineStrokes, imageMasks: true };
       if (knockout && !textAsPath) {
         // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
         // shapes, then make the same cuts here.
