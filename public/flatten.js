@@ -242,8 +242,8 @@ function outlineStroke(P, svg, el, style, item, minMm) {
     target.removeAttribute(a);
 }
 
-// Knockout: what is painted on top is cut out of the filled shapes (fill only, no outline) and the
-// images below it, so engraving the result matches what the PDF shows. On top means painted later
+// Knockout: what is painted on top is cut out of the filled shapes (fill only, no outline, text drawn
+// as shapes included) and the images below it, so engraving the result matches what the PDF shows. On top means painted later
 // and filled: shapes, text drawn as shapes, images. Lines (strokes) don't cut, as their width isn't
 // kept. Returns the edits by drawable number: { d } new geometry, { clip } an image's new clip
 // (both in the element's own coordinates), or { remove: true }.
@@ -272,7 +272,9 @@ function knockOut(P, svg, toPaper, skip) {
     if (isEmpty(geom)) continue;
     const filled = el.tagName === "image" || (style.fill !== "none" && parseFloat(style.fillOpacity) !== 0);
     const stroked = el.tagName === "path" && style.stroke !== "none";
-    items.push({ el, number, ctm, geom, bounds: geom.bounds, cutter: filled, target: number >= 0 && filled && !stroked });
+    // Text drawn as shapes (glyphs) is cut too, so text the PDF hides doesn't show. Editable text can't
+    // be cut: it has no glyphs, and these edits are only carried over to shapes and images.
+    items.push({ el, number, ctm, geom, bounds: geom.bounds, cutter: filled, target: filled && !stroked });
   }
   const edits = new Map();
   edits.count = index; // shapes and images numbered, for applyEdits to check against
@@ -299,14 +301,14 @@ function knockOut(P, svg, toPaper, skip) {
     }
     if (Math.abs(Math.abs(area(result)) - Math.abs(area(t.geom))) <= 1e-6 * Math.abs(area(t.geom)) + 1e-9) continue; // nothing cut
     if (isEmpty(result) || Math.abs(area(result)) < 1e-9) {
-      edits.set(t.number, { remove: true });
+      if (t.number >= 0) edits.set(t.number, { remove: true });
       t.el.remove();
       continue;
     }
     const d = result.transform(t.ctm.inverted()).pathData;
     if (t.el.tagName === "image") { edits.set(t.number, { clip: d }); setImageClip(svg, t.el, d); }
     else {
-      edits.set(t.number, { d });
+      if (t.number >= 0) edits.set(t.number, { d });
       t.el.setAttribute("d", d);
       t.el.setAttribute("fill-rule", "evenodd");
     }

@@ -4,7 +4,8 @@
 // true size and PDF features (hidden layer, comments, off-page artwork). Page 5: one design painted in eight
 // stacking orders. Each box says what it contains and what each option changes.
 // Every colour is an exact LightBurn palette colour, so the PDF uses few layers: C00 black, C01 blue,
-// C02 red, C03 green, C05 orange, C08 light grey (panels) and C16 grey (descriptions), plus images.
+// C02 red, C03 green, C04 yellow (page 5's panel), C05 orange, C08 light grey (panels) and C16 grey
+// (descriptions), plus images.
 // Page 1 embeds three SIL Open Font License fonts, downloaded from the google/fonts repo at run time,
 // and needs the mupdf devDependency (npm install).
 import fs from "fs";
@@ -57,6 +58,7 @@ const COL = [40, 320], ROW = [620, 480, 340, 200, 60];
 const box = (i) => [COL[i % 2], ROW[Math.floor(i / 2)]];
 const BLACK = "0 0 0", BLUE = "0 0 1", RED = "1 0 0", GREEN = "0 0.878 0", ORANGE = "1 0.502 0";
 const PANEL = "0.706 0.706 0.706", GREY = "0.502 0.502 0.502"; // C08 panels, C16 descriptions
+const PANEL5 = "0.816 0.816 0"; // C04, page 5's panel only: its layer is ordered by page 5 alone
 let c = "";
 const header = (x, title, ...lines) => {
   c += `0 g BT /F2 14 Tf ${x} 800 Td (${esc(title)}) Tj ET\n`;
@@ -358,7 +360,7 @@ endPage(`/Annots [${annots.map(ref).join(" ")}] `);
 header(320, "Page 5: stacking orders", "The same panel, photo, text and line in every box,",
   "painted in a different order (listed bottom to top).");
 const PARTS = {
-  panel: (x, y) => { c += `${PANEL} rg ${x} ${y} 150 85 re f 0 g\n`; },
+  panel: (x, y) => { c += `${PANEL5} rg ${x} ${y} 150 85 re f 0 g\n`; },
   photo: (x, y) => photo(120, 64, x + 80, y + 12),
   text: (x, y) => { c += `${RED} rg BT /F2 26 Tf ${x + 14} ${y + 34} Td (LAYERS) Tj ET 0 g\n`; },
   line: (x, y) => { c += `${BLUE} RG 6 w ${x + 8} ${y + 80} m ${x + 236} ${y + 6} l S 0 G 1 w\n`; },
@@ -380,10 +382,11 @@ ORDERS.forEach(([order, note], i) => {
   for (const p of order) PARTS[p](x, y);
 });
 { const [x, y] = box(8);
-  label(x, y, "What to compare", "In the PDF each box shows its own order. A laser project stacks by layer:");
-  small(x, y + 85, "Order layers ON: every box follows the most common order of each pair of layers.");
-  small(x, y + 75, "Cut covered areas ON: what each box hides is cut away, so each engraves as it looks.");
-  small(x, y + 65, "The photo is on the images layer, the panel on C08, the text on C02 and the line on C01."); }
+  label(x, y, "What to compare", "In the PDF each box has its own order. A laser project stacks by layer, one order for all boxes:");
+  small(x, y + 85, "Cut covered areas OFF: one order per pair of layers, so some boxes show parts the PDF hides.");
+  small(x, y + 75, "Cut covered areas ON (text as shapes): what each box hides is cut away, so every box looks and");
+  small(x, y + 66, "engraves as in the PDF. Editable text can't be cut, so hidden editable text still shows.");
+  small(x, y + 54, "The photo is on the images layer, the panel on C04 (used only here), the text on C02, the line on C01."); }
 endPage();
 
 const pagesId = objs.length + pages.length + 1;

@@ -195,7 +195,9 @@ if (!process.argv.slice(2).length) {
 
   // Knockout: the red square under the see-through blue one, and fills under text, get holes. With
   // text editable too, the cuts are carried over from the drawing with text as shapes.
-  const evenodd = (s) => (s.match(/fill-rule="evenodd"/g) || []).length;
+  // Shapes and images cut (not letters: with text as shapes they are cut too, editable text isn't).
+  const evenodd = (s) => [...s.matchAll(/<path\b[^>]*>/g)].filter((m) => /fill-rule="evenodd"/.test(m[0]) && !/class="glyph"/.test(m[0])).length;
+  const cutGlyphs = (s) => [...s.matchAll(/<path class="glyph"[^>]*>/g)].filter((m) => /fill-rule="evenodd"/.test(m[0])).length;
   const plain = evenodd(await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text())));
   const cutOutlined = await rebuilt(() => page.click("#optKnockout"));
   await editable(true);
@@ -205,7 +207,8 @@ if (!process.argv.slice(2).length) {
   if (evenodd(cutText) !== evenodd(cutOutlined)) throw new Error(`editable text should get the same cuts: ${evenodd(cutText)} vs ${evenodd(cutOutlined)}`);
   fs.writeFileSync(path.join(outDir, "features-knockout.svg"), cutText);
   await toLbrn2("features-knockout", { wantText: true });
-  console.log(`knockout: ${evenodd(cutText) - plain} shapes cut, the same with text editable`);
+  if (!cutGlyphs(cutOutlined)) throw new Error("knockout should cut letters (text as shapes) hidden under later shapes");
+  console.log(`knockout: ${evenodd(cutText) - plain} shapes cut, the same with text editable; ${cutGlyphs(cutOutlined)} hidden letters cut when outlined`);
   await rebuilt(() => page.click("#optKnockout"));
 
   // Reflow (page 3, text editable): ON keeps one x per line, so the letter-spaced heading becomes

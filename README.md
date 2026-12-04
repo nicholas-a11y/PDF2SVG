@@ -23,7 +23,7 @@ Download [**features.pdf**](public/demo/features.pdf) (5 pages). Import it into 
 - **Page 4, Cropping, size and PDF features:** lines and photos cropped to shapes, a hidden PDF layer, a 100 × 50 mm rectangle and a 100 mm ruler to measure, artwork running off the page, and a reviewer's comments (PDF annotations).
 - **Page 5, Stacking:** one design (panel, photo, text, line) painted in eight different orders.
 
-It uses only seven colours, so it comes in on a handful of layers.
+It uses only eight colours, so it comes in on a handful of layers.
 
 ## What it does
 
@@ -47,7 +47,7 @@ Hover over an option, or a warning on a result, for a short explanation. If you 
 | **Crop hidden and off-page artwork** (on) | Cuts lines and shapes down to the part that's visible in the PDF, and removes photos that are entirely hidden. Turn it off to get everything in the PDF, including hidden parts. Photos cropped to a shape stay cropped either way, as the whole photo with a clip (an image mask in laser software). |
 | **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
 | **Outline thick lines** (off) | Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave the way the PDF shows them. Thinner lines stay lines, for cutting. |
-| **Cut covered areas out of fills** (off) | Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes and photos below it, so an engraving matches what the PDF shows instead of engraving overlaps twice. Lines don't cut. |
+| **Cut covered areas out of fills** (off) | Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes, photos and text-as-shapes below it, so an engraving matches what the PDF shows instead of engraving overlaps twice. Lines don't cut. Editable text isn't cut, so editable text the PDF hides still shows. |
 | **Add page outlines** (off) | Draws a thin rectangle around each page, in its own colour, to help you position the design on your material. It isn't part of the PDF, so it's off unless you turn it on. |
 | **Download automatically** (off) | Saves the SVG as soon as it's ready. Otherwise, click **Download as .svg** on the result. |
 
@@ -130,7 +130,7 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | `public/demo/features.pdf` | The demo PDF, served with the site: a copy of `test/features.pdf`, written by `test/make-features.mjs`. |
 | `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs, saves SVGs and .lbrn2 files to `test/out/`. |
 | `test/make-demo.mjs` | Generates `test/pdf2svg-demo.pdf`, the earlier demo, kept as a test. Labels are drawn as outlines so they survive any import. |
-| `test/make-features.mjs` | Generates `test/features.pdf` and the demo copy in `public/demo/`. Page 1: text and fonts. Page 2: lines. Page 3: fills, text on fills, photos. Page 4: cropping, true size (100 × 50 mm rectangle, 100 mm ruler), hidden layer, comments (annotations), off-page content. Page 5: one design in eight stacking orders. Each box says what it contains and what each option changes; it uses only seven colours, so it lands on few layers. |
+| `test/make-features.mjs` | Generates `test/features.pdf` and the demo copy in `public/demo/`. Page 1: text and fonts. Page 2: lines. Page 3: fills, text on fills, photos. Page 4: cropping, true size (100 × 50 mm rectangle, 100 mm ruler), hidden layer, comments (annotations), off-page content. Page 5: one design in eight stacking orders. Each box says what it contains and what each option changes; it uses only eight colours, so it lands on few layers. |
 | `test/make-clipped-images.mjs` | Generates `test/clipped-images.pdf`: photos clipped in the ways PDFs commonly do it. |
 | `test/make-fonts.mjs` | Generates `test/fonts.pdf`: standard fonts in every style, mixed styles, a table, rarely installed embedded fonts. |
 | `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
