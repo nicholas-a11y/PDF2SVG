@@ -209,11 +209,19 @@ if (!process.argv.slice(2).length) {
   const heading = tspan(flowed, /^SPACED OUT$/);
   if (heading.length !== 1 || heading[0].xs !== 1) throw new Error(`Reflow ON: "SPACED OUT" should be one tspan with one x: ${JSON.stringify(heading)}`);
   if (tspan(flowed, /Coaster.*4\.50/).length) throw new Error("Reflow ON: table columns should stay separate pieces");
+  // The project follows the same positions: ON one Text for the heading, OFF one per letter.
+  const strs = (name) => [...lb(name).matchAll(/<Shape Type="Text"[^>]* Str="([^"]*)"/g)].map((m) => m[1]);
+  await toLbrn2("features-reflow-on", { wantText: true });
+  if (!strs("features-reflow-on").includes("SPACED OUT")) throw new Error("Reflow ON: the project should have SPACED OUT as one Text");
   const exact = await rebuilt(() => page.click("#optReflow"));
   const kept = tspan(exact, /^SPACED OUT$/);
   if (kept.length !== 1 || kept[0].xs !== 10) throw new Error(`Reflow OFF: "SPACED OUT" should keep 10 x positions: ${JSON.stringify(kept)}`);
+  await toLbrn2("features-reflow-off", { wantText: true });
+  const offStrs = strs("features-reflow-off");
+  if (offStrs.includes("SPACED OUT") || !["S", "P", "A", "C", "E", "D", "O", "U", "T"].every((ch) => offStrs.includes(ch)))
+    throw new Error("Reflow OFF: the project should have the heading as one Text per letter");
   await rebuilt(() => page.click("#optReflow"));
-  console.log("reflow: ON gives the letter-spaced heading one x and keeps the columns apart; OFF keeps every letter's x");
+  console.log("reflow: ON gives the letter-spaced heading one x and keeps the columns apart; OFF keeps every letter's x, in the SVG and the project");
 }
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();

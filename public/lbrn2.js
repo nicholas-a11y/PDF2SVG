@@ -241,12 +241,13 @@ export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vec
           const xs = span.x.baseVal, ys = span.y.baseVal;
           const ox = xs.numberOfItems ? xs.getItem(0).value : 0, oy = ys.numberOfItems ? ys.getItem(0).value : 0;
           const size = parseFloat(st.fontSize) || 12;
-          // One run per x position, split where letters jump more than 2 em (columns, tab stops);
-          // closer letters stay together, so the text stays one editable run.
+          // One Text per x position the SVG gives. With "Reflow text" on there is one per line or
+          // column, so each is one editable run; with it off there is one per letter, and each letter
+          // keeps the place the PDF gives it (as LightBurn's own SVG import does).
           const chars = [...(span.textContent || "")];
           const runs = [{ x: ox, y: oy, s: "" }];
           chars.forEach((ch, i) => {
-            if (i && i < xs.numberOfItems && xs.getItem(i).value - xs.getItem(i - 1).value > 2 * size)
+            if (i && i < xs.numberOfItems)
               runs.push({ x: xs.getItem(i).value, y: i < ys.numberOfItems ? ys.getItem(i).value : oy, s: "" });
             runs[runs.length - 1].s += ch;
           });
