@@ -361,9 +361,11 @@ function expandUses(svg) {
     if (/\stransform="/.test(def) && /\stransform="/.test(rest)) return `<g${rest}>${def}/></g>`;
     return `${def}${rest}/>`;
   });
-  // Drop glyph definitions that are no longer referenced, then any empty <defs>.
+  // Drop glyph definitions that are no longer referenced, then any empty <defs>. The references
+  // left are collected in one pass: searching the whole file once per glyph is slow on big PDFs.
+  const stillUsed = new Set(Array.from(svg.matchAll(/#([^"#\s]+)"/g), (m) => m[1]));
   svg = svg.replace(/<path id="([^"]+)" d="[^"]*"\s*\/>\n?/g, (whole, id) =>
-    used.has(id) && !svg.includes(`#${id}"`) ? "" : whole);
+    used.has(id) && !stillUsed.has(id) ? "" : whole);
   return svg.replace(/<defs>\s*<\/defs>\n?/g, "");
 }
 
