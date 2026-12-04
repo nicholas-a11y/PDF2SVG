@@ -222,12 +222,29 @@ function outlineStroke(P, svg, el, style, item, minMm) {
       if (b) p.add(p.lastSegment.point.add(b.normalize(width / 2)));
     }
   }
-  let outline;
-  try {
-    outline = window.paperjsOffset.offsetStroke(src, width / 2, { join, cap, limit: parseFloat(style.strokeMiterlimit) || 4, insert: false });
-  } catch (e) {
-    console.warn("couldn't outline a line, kept as a line:", e);
-    return;
+  // Each subpath (each dash) is outlined on its own and checked: paperjs-offset sometimes returns
+  // nonsense for short pieces of a curve (an 8 pt dash outlined 36 pt long). A result that leaves the
+  // line's reach or has far from length x width of area is redone on the piece flattened into short
+  // straight segments (within 5% of the width), which it outlines reliably.
+  const limit = parseFloat(style.strokeMiterlimit) || 4, opts = { join, cap, limit, insert: false };
+  const offset = (p) => { try { return window.paperjsOffset.offsetStroke(p, width / 2, opts); } catch { return null; } };
+  const plausible = (o, p) => {
+    if (!o || isEmpty(o)) return false;
+    const expect = p.length * width, a = Math.abs(area(o));
+    return p.bounds.expand(width * (Math.max(limit, 1) + 1)).contains(o.bounds)
+      && a <= expect * 1.5 + 4 * width * width * limit && a >= expect * 0.25;
+  };
+  let outline = null;
+  for (const piece of src.children ? [...src.children] : [src]) {
+    if (piece.length < EPS) continue;
+    let o = offset(piece);
+    if (!plausible(o, piece)) {
+      const flat = piece.clone({ insert: false });
+      flat.flatten(Math.max(width * 0.05, EPS));
+      o = offset(flat);
+      if (!plausible(o, flat)) { console.warn("couldn't outline a line, kept as a line"); return; }
+    }
+    outline = outline ? outline.unite(o, { insert: false }) : o;
   }
   if (!outline || isEmpty(outline)) return;
   const target = style.fill !== "none" ? el.parentNode.insertBefore(el.cloneNode(false), el.nextSibling) : el;
