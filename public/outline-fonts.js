@@ -106,12 +106,16 @@ export function outlinedDevice(mupdf, dev, families, rect, filledOutlined = new 
       const [ga, gb, gc, gd, ge, gf] = m[2].split(/[\s,]+/).map(Number);
       // glyph units -> device (use transform) -> text space (inverse ctm)
       const pt = (x, y) => { const X = ga * x + gc * y + ge, Y = gb * x + gd * y + gf; return [a * X + c * Y + e, b * X + dd * Y + f]; };
+      // A glyph's contours are always closed, but MuPDF writes a Z only after the last one. Close
+      // each, or text drawn as an outline gets line ends, with a notch where each contour starts.
+      let open = false;
       for (const [cmd, ...p] of g) {
-        if (cmd === "M") path.moveTo(...pt(p[0], p[1]));
+        if (cmd === "M") { if (open) path.closePath(); path.moveTo(...pt(p[0], p[1])); open = true; }
         else if (cmd === "L") path.lineTo(...pt(p[0], p[1]));
         else if (cmd === "C") path.curveTo(...pt(p[0], p[1]), ...pt(p[2], p[3]), ...pt(p[4], p[5]));
-        else path.closePath();
+        else { path.closePath(); open = false; }
       }
+      if (open) path.closePath();
     }
     return path;
   };
