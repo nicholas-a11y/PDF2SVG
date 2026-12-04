@@ -43,6 +43,16 @@
   #optNotes:empty { display: none; }
   #status { margin: 20px 2px 0; min-height: 1.5em; }
   #status.err { color: var(--err); }
+  #status .pages .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  #status .pages .what { flex: 1 1 100%; }
+  #status .pages .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
+         max-height: 70vh; overflow-y: auto; padding: 4px; }
+  #status .pg { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; cursor: pointer;
+         border: 2px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; }
+  #status .pg img { width: 100%; aspect-ratio: 1 / 1.414; object-fit: contain; background: #fff; }
+  #status .pg[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+  #status .pg[aria-pressed=true] span::before { content: "✓ "; }
+  #status .pages .btn:disabled { opacity: .5; cursor: default; }
   #results { display: grid; gap: 12px; margin-top: 12px; }
   .card { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center;
           background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
@@ -59,11 +69,11 @@
   .card a { color: var(--accent); font-size: 14px; }
   .card.has-btn { grid-template-columns: 120px 1fr auto; }
   .card .act { text-align: center; }
-  .card .btn { background: #c2410c; color: #fff; border: 0; border-radius: 8px; padding: 11px 20px;
+  .card .btn, #status .pages .btn { background: #c2410c; color: #fff; border: 0; border-radius: 8px; padding: 11px 20px;
                font: 600 16px system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; white-space: nowrap; }
-  .card .btn:hover { background: #9a3412; }
-  .card .btn.sec { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
-  .card .btn.sec:hover { border-color: var(--accent); }
+  .card .btn:hover, #status .pages .btn:hover { background: #9a3412; }
+  .card .btn.sec, #status .pages .btn.sec { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+  .card .btn.sec:hover, #status .pages .btn.sec:hover { border-color: var(--accent); }
   .card .done { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
   /* Options as laid out inside LightBurn: the file type first, then three columns. */
   #lbOpts { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
@@ -421,15 +431,18 @@ const PAGE_GAP_MM = 5; // vertical space between stacked pages
 // Every MuPDF object is freed explicitly (in finally, so also on errors): they live in WASM memory,
 // which the browser's garbage collector would otherwise release late or not at all.
 // outlineFamilies: font families (as MuPDF names them) to draw as outlines even when text is kept.
-function docToSvg(doc, textAsPath, cropPages, outlineFamilies = null) {
-  const n = doc.countPages();
+// list: the page indexes to convert. progress(i, n) is called before each page is drawn, after a
+// pause that lets the page repaint, so a long PDF shows how far it has got.
+async function docToSvg(doc, textAsPath, cropPages, outlineFamilies = null, { list, progress } = {}) {
+  list ??= [...Array(doc.countPages()).keys()];
+  const n = list.length;
   const gap = PAGE_GAP_MM / PT_TO_MM;
   const pages = [];
   let buf, writer, dev, outlined;
   try {
     let width = 0, height = 0;
     for (let i = 0; i < n; i++) {
-      const page = doc.loadPage(i);
+      const page = doc.loadPage(list[i]);
       pages.push({ page });
       const [x0, y0, x1, y1] = page.getBounds();
       if (i) height += gap;
@@ -450,7 +463,8 @@ function docToSvg(doc, textAsPath, cropPages, outlineFamilies = null) {
       finally { scan.device.close(); scan.device.destroy?.(); }
       outlined = outlinedDevice(mupdf, dev, outlineFamilies ?? new Set(), [0, 0, width, height], scan.found);
     }
-    for (const { page, x0, y0, x1, y1, top } of pages) {
+    for (const [i, { page, x0, y0, x1, y1, top }] of pages.entries()) {
+      if (progress && n > 1) { progress(i, n); await new Promise((r) => setTimeout(r)); }
       const m = mupdf.Matrix.translate(-x0, top - y0);
       // Clip each page to its own box; bakeGeometry() then cuts anything drawn outside it.
       if (cropPages) {
@@ -642,27 +656,126 @@ function makeProject(name, svg) {
   }
 }
 
+// A PDF with more than MANY_PAGES pages shows its pages to pick from (page 1 picked), as LightBurn
+// asks for a page when it imports one: all of them can take minutes and make one very tall
+// drawing. Thumbnails are drawn as they scroll into view. The answer is kept for the file, so
+// changing an option rebuilds the same pages without asking again. Resolves to the picked page
+// indexes, or null for Cancel.
+const MANY_PAGES = 5, THUMB_PX = 400, pageChoice = new WeakMap(); // File -> page indexes
+function askPages(file, doc, n) {
+  return new Promise((resolve) => {
+    statusEl.className = "";
+    statusEl.textContent = "";
+    const box = document.createElement("div");
+    box.className = "pages";
+    box.innerHTML = `<div class="bar"><span class="what"></span>
+      <button type="button" class="btn sec" data-a="all">Select all</button>
+      <button type="button" class="btn sec" data-a="none">Clear</button>
+      <button type="button" class="btn sec" data-a="cancel">Cancel</button>
+      <button type="button" class="btn" data-a="go"></button></div><div class="grid"></div>`;
+    const grid = box.querySelector(".grid"), go = box.querySelector("[data-a=go]");
+    const picked = new Set([0]), urls = [];
+    let last = 0;
+    const update = () => {
+      for (const t of grid.children) t.setAttribute("aria-pressed", picked.has(+t.dataset.i));
+      box.querySelector(".what").textContent = `${file.name} has ${n} pages. ${picked.size} selected; click to add or remove, Shift-click for a range.`;
+      go.textContent = picked.size === 1 ? `Convert page ${[...picked][0] + 1}` : `Convert ${picked.size} pages`;
+      go.disabled = !picked.size;
+    };
+    // Draw thumbnails one at a time, between repaints, as they come into view.
+    const queue = [];
+    let drawing = false;
+    const drawNext = () => {
+      const t = queue.shift();
+      if (!t) { drawing = false; return; }
+      let page, pix;
+      try {
+        page = doc.loadPage(+t.dataset.i);
+        const [x0, , x1] = page.getBounds();
+        pix = page.toPixmap(mupdf.Matrix.scale(THUMB_PX / (x1 - x0), THUMB_PX / (x1 - x0)), mupdf.ColorSpace.DeviceRGB, false, true);
+        const url = URL.createObjectURL(new Blob([pix.asPNG()], { type: "image/png" }));
+        urls.push(url);
+        t.querySelector("img").src = url;
+      } catch (e) { console.error(e); }
+      finally { pix?.destroy?.(); page?.destroy?.(); }
+      setTimeout(drawNext);
+    };
+    const seen = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { seen.unobserve(e.target); queue.push(e.target); }
+      if (!drawing && queue.length) { drawing = true; setTimeout(drawNext); }
+    }, { root: grid, rootMargin: "300px" });
+    for (let i = 0; i < n; i++) {
+      const t = Object.assign(document.createElement("button"), { type: "button", className: "pg" });
+      t.dataset.i = i;
+      t.innerHTML = `<img alt=""><span>${i + 1}</span>`;
+      grid.append(t);
+      seen.observe(t);
+    }
+    grid.onclick = (e) => {
+      const t = e.target.closest(".pg");
+      if (!t) return;
+      const i = +t.dataset.i;
+      if (e.shiftKey) for (let k = Math.min(last, i); k <= Math.max(last, i); k++) picked.add(k);
+      else if (picked.has(i)) picked.delete(i);
+      else picked.add(i);
+      last = i;
+      update();
+    };
+    const done = (v) => {
+      seen.disconnect();
+      queue.length = 0;
+      setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 1000);
+      resolve(v);
+    };
+    box.querySelector(".bar").onclick = (e) => {
+      const a = e.target.dataset?.a;
+      if (a === "all") { for (let i = 0; i < n; i++) picked.add(i); update(); }
+      else if (a === "none") { picked.clear(); update(); }
+      else if (a === "cancel") done(null);
+      else if (a === "go" && picked.size) done([...picked].sort((x, y) => x - y));
+    };
+    statusEl.append(box);
+    update();
+    go.focus();
+  });
+}
+
+// "3", "3-5" or "1-2_7": the picked pages, for the file name.
+const pageRanges = (list) => list.reduce((out, p, k) => {
+  if (k && p === list[k - 1] + 1) out[out.length - 1][1] = p + 1; else out.push([p + 1, p + 1]);
+  return out;
+}, []).map(([a, b]) => a === b ? a : `${a}-${b}`).join("_");
+
 async function convertFile(file, auto) {
-  const base = file.name.replace(/\.pdf$/i, "");
+  let base = file.name.replace(/\.pdf$/i, "");
   const doc = mupdf.Document.openDocument(await file.arrayBuffer(), "application/pdf");
   try {
+    const total = doc.countPages();
+    if (total > MANY_PAGES && !pageChoice.has(file)) {
+      const picked = await askPages(file, doc, total);
+      if (!picked) return null; // Cancel
+      pageChoice.set(file, picked);
+    }
+    const list = pageChoice.get(file);
+    if (list && list.length < total) base += (list.length === 1 ? "-page" : "-pages") + pageRanges(list);
     setStatus(`Converting ${file.name}…`);
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
     const textAsPath = $("optText").checked;
-    const build = (families) => {
-      const r = docToSvg(doc, textAsPath, clip, families);
+    const reading = (what) => ({ list, progress: (i, n) => setStatus(`Converting ${file.name}: ${what} page ${i + 1} of ${n}…`) });
+    const build = async (families) => {
+      const r = await docToSvg(doc, textAsPath, clip, families, reading("reading"));
       r.svg = expandUses(fixUnits(r.svg));
       if (!textAsPath) r.svg = styleOnTspans(renameFonts(r.svg));
       return r;
     };
-    let r = build(null);
+    let r = await build(null);
     // Editable text in fonts this computer doesn't have: outline just that text, when asked to.
     // MuPDF names the standard fonts by their stand-ins, so match those too.
     let missing = textAsPath ? [] : missingFonts(r.svg), outlinedFonts = [];
     if (missing.length && $("optMissing").checked) {
       const stand = (f) => Object.keys(FONT_NAMES).filter((k) => FONT_NAMES[k] === f);
-      r = build(new Set(missing.flatMap((f) => [f, ...stand(f)])));
+      r = await build(new Set(missing.flatMap((f) => [f, ...stand(f)])));
       outlinedFonts = missing;
       missing = missingFonts(r.svg);
     }
@@ -677,7 +790,7 @@ async function convertFile(file, auto) {
       if (knockout && !textAsPath) {
         // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
         // shapes, then make the same cuts here.
-        const asShapes = expandUses(fixUnits(docToSvg(doc, true, clip).svg));
+        const asShapes = expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("finding text to cut with,"))).svg));
         const { edits } = bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true });
         svg = bakeGeometry(svg, opts);
         const cut = applyEdits(svg, edits);
@@ -740,9 +853,10 @@ function convertAll(getPdfs, auto) {
       await ready;
       const pdfs = getPdfs();
       clearResults();
-      let pages = 0;
-      for (const f of pdfs) pages += await convertFile(f, auto);
-      if (queued === 1) setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`
+      let pages = 0, cancelled = 0;
+      for (const f of pdfs) { const p = await convertFile(f, auto); if (p === null) cancelled++; else pages += p; }
+      if (queued === 1 && cancelled && !pages) setStatus("Cancelled: nothing converted.");
+      else if (queued === 1) setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`
         + (autoStopped ? (IN_LIGHTBURN ? ` "Import automatically" was switched off: read the warnings below, then import the result.`
           : ` "Download automatically" was switched off: read the warnings below, then download the result.`) : ""));
       if (queued === 1) autoStopped = false;
