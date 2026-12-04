@@ -151,8 +151,8 @@ if (!process.argv.slice(2).length) {
   if (await page.$(".card .warn")) throw new Error("no warning expected with text as outlines");
   console.log(`missing fonts: warned (${warn.replace(/^⚠ /, "").slice(0, 70)}…), not saved; outlining just them keeps ${families.size} text fonts; both links work`);
 
-  // Project layers: order like the PDF, and text and images on chosen layers. features.pdf's
-  // annotation text (red, C02) is painted over its box (C08), so C02 must come later.
+  // Project layers: order like the PDF, and text and images on chosen layers. features.pdf's black
+  // text and lines (C00) are painted over its light grey panels (C08), so C00 must come later.
   const lb = (name) => fs.readFileSync(path.join(outDir, name + ".lbrn2"), "utf8");
   const priorities = (x) => Object.fromEntries([...x.matchAll(/<CutSetting type="\w+">\s*<index Value="(\d+)"\/>\s*<name Value="\w+"\/>\s*<priority Value="(\d+)"\/>/g)].map((m) => [+m[1], +m[2]]));
   const editable = async (on) => { if ((await page.$eval("#optText", (e) => !e.checked)) !== on) await rebuilt(() => page.click("#optText")); };
@@ -163,7 +163,7 @@ if (!process.argv.slice(2).length) {
   await editable(true);
   await toLbrn2("features-ordered", { wantText: true, opts: { orderLayers: true } });
   const pr = priorities(lb("features-ordered"));
-  if (!(pr[2] > pr[8])) throw new Error(`annotation text layer C02 should be above C08: ${JSON.stringify(pr)}`);
+  if (!(pr[0] > pr[8])) throw new Error(`black text layer C00 should be above the panels' C08: ${JSON.stringify(pr)}`);
   await toLbrn2("features-layers", { wantText: true, opts: { textLayer: 5, vectorLayer: 9, imageLayer: 7 } });
   const fl = lb("features-layers");
   if (/<Shape Type="Text" CutIndex="(?!5")/.test(fl)) throw new Error("all text should be on C05");
@@ -178,7 +178,7 @@ if (!process.argv.slice(2).length) {
   const glyphs = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()).then((s) => (s.match(/class="glyph"/g) || []).length));
   const onText = (lb("features-layers-outlined").match(/<Shape Type="Path" CutIndex="5"/g) || []).length;
   if (!glyphs || onText < glyphs) throw new Error(`${glyphs} glyph paths, only ${onText} on the text layer`);
-  console.log(`layers: C02 (priority ${pr[2]}) above C08 (${pr[8]}); text on C05, vectors on C09, images on C07; ${glyphs} glyph paths on the text layer`);
+  console.log(`layers: C00 (priority ${pr[0]}) above C08 (${pr[8]}); text on C05, vectors on C09, images on C07; ${glyphs} glyph paths on the text layer`);
 
   // Outline thick lines: lines 0.2 mm or wider become fills; 0.5 pt (0.18 mm) lines stay lines.
   const widths = (s) => [...s.matchAll(/stroke-width="([^"]*)"/g)].map((m) => parseFloat(m[1]));

@@ -15,11 +15,15 @@ It was designed for people using software like LightBurn, and so far it has been
 
 ## Try it with the demo PDF
 
-Download [**features.pdf**](public/demo/features.pdf) (3 pages). Import it into your laser software directly, then convert it on the website and import the SVG. Convert it again with different options to see what each one changes. Each box says what it contains and what each option changes, so you can compare the results side by side:
+Download [**features.pdf**](public/demo/features.pdf) (5 pages). Import it into your laser software directly, then convert it on the website and import the SVG. Convert it again with different options to see what each one changes. Each box says what it contains and what each option changes, so you can compare the results side by side:
 
-- **Page 1, PDF features:** photos (also rotated and mirrored), artwork cropped to shapes, colour fades, dashed lines, a hidden layer, a PDF comment, and artwork running off the page.
-- **Page 2, Options:** one box per option: thick lines, covered areas, layer order, and the text, shape and image layers.
-- **Page 3, Text:** standard fonts and fonts few computers have, bold and italic, text effects, invisible text, and letter-spaced, justified and column text for Reflow.
+- **Page 1, Text:** standard fonts and fonts few computers have, bold and italic, text effects, invisible text, letter-spaced, justified and column text, and text in several colours.
+- **Page 2, Lines:** line widths, ends and corners, dashed lines, line colours, lines on a filled panel, and shapes with a thick outline.
+- **Page 3, Fills and photos:** filled and overlapping shapes, transparency, text on a panel, a colour fade, photos (also turned and mirrored), and a business card at true size: a wood picture with a logo and text on it.
+- **Page 4, Cropping, size and PDF features:** lines and photos cropped to shapes, a hidden PDF layer, a 100 × 50 mm rectangle and a 100 mm ruler to measure, artwork running off the page, and a reviewer's comments (PDF annotations).
+- **Page 5, Stacking:** one design (panel, photo, text, line) painted in eight different orders.
+
+It uses only seven colours, so it comes in on a handful of layers.
 
 ## What it does
 
@@ -126,7 +130,7 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | `public/demo/features.pdf` | The demo PDF, served with the site: a copy of `test/features.pdf`, written by `test/make-features.mjs`. |
 | `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs, saves SVGs and .lbrn2 files to `test/out/`. |
 | `test/make-demo.mjs` | Generates `test/pdf2svg-demo.pdf`, the earlier demo, kept as a test. Labels are drawn as outlines so they survive any import. |
-| `test/make-features.mjs` | Generates `test/features.pdf` and the demo copy in `public/demo/`. Page 1: images (also rotated and mirrored), clipping, gradients, dashes, layers, annotations, off-page content. Page 2: one box per output option (thick lines, covered areas, layer order, text and image layers). Page 3: text: standard and rarely installed fonts, bold and italic, text effects, invisible text, and reflow on letter-spaced, justified and column text. Each box says what it contains and what each option changes. |
+| `test/make-features.mjs` | Generates `test/features.pdf` and the demo copy in `public/demo/`. Page 1: text and fonts. Page 2: lines. Page 3: fills, text on fills, photos. Page 4: cropping, true size (100 × 50 mm rectangle, 100 mm ruler), hidden layer, comments (annotations), off-page content. Page 5: one design in eight stacking orders. Each box says what it contains and what each option changes; it uses only seven colours, so it lands on few layers. |
 | `test/make-clipped-images.mjs` | Generates `test/clipped-images.pdf`: photos clipped in the ways PDFs commonly do it. |
 | `test/make-fonts.mjs` | Generates `test/fonts.pdf`: standard fonts in every style, mixed styles, a table, rarely installed embedded fonts. |
 | `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
