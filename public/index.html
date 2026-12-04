@@ -101,8 +101,8 @@
 </head>
 <body>
 <main>
-  <h1>PDF to SVG</h1>
-  <p class="sub">Turn a PDF into an SVG for laser software, at true size. Runs in your browser; your file isn't uploaded.<br>
+  <h1 id="title">PDF to SVG</h1>
+  <p class="sub"><span id="intro">Turn a PDF into an SVG for laser software, at true size. </span>Runs in your browser; your file isn't uploaded.<br>
     <a href="https://github.com/nicholas-a11y/PDF2SVG#readme" target="_blank" rel="noopener">How it works</a> ·
     <a id="demoLink" href="demo/pdf2svg-demo.pdf" download>Demo PDF</a></p>
 
@@ -226,6 +226,9 @@ const PRESETS = {
 };
 const applyPreset = (p) => { for (const [id, on] of Object.entries(p)) $(id).checked = on; };
 if (IN_LIGHTBURN) {
+  // Inside LightBurn it is a PDF importer: the result goes straight into the project.
+  document.title = $("title").textContent = "PDF importer";
+  $("intro").remove();
   // The options panel laid out for LightBurn takes over the same checkboxes, so their ids, state
   // and listeners carry over.
   for (const slot of document.querySelectorAll("#lbOpts [data-opt]")) slot.replaceWith($(slot.dataset.opt));
