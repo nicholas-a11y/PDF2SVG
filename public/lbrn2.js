@@ -4,7 +4,10 @@
 // image clips become image masks, and page outlines go on a tool layer that isn't output.
 // Format notes: units are mm with y pointing up; a shape's layer is its CutIndex (0-29 are the
 // colour layers C00-C29, 30 and 31 the tool layers T1 and T2).
-// Requires Paper.js as the global `paper` (for path data), like flatten.js.
+// Requires Paper.js as the global `paper` (for path data), like flatten.js. The paths' vertex lists
+// are written in the geometry workers (geometry-worker.js), several at once.
+
+import { runInWorkers, pauser } from "./flatten.js";
 
 const PT_TO_MM = 25.4 / 72;
 const MM_PER_PX = 25.4 / 96; // an image's native size: its pixels at 96 per inch
@@ -94,7 +97,9 @@ function imageSize(bytes) {
 //   vectorLayer: put all other lines and shapes on this layer instead of by colour (page outlines
 //     stay on T2).
 //   imageLayer: the layer for images.
-export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vectorLayer = null, imageLayer = 0 } = {}) {
+// Async: the paths' vertex lists are written in workers. onProgress(done, total, stage) as in
+// flatten.js bakeGeometry(), with stages "reading-lbrn2" and "lbrn2".
+export async function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vectorLayer = null, imageLayer = 0, onProgress } = {}) {
   const P = window.paper;
   P.setup(new P.Size(1, 1)); // headless Paper project, used only to read path data
 
@@ -102,7 +107,7 @@ export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vec
   const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml").documentElement;
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;left:-100000px;top:0;width:0;height:0;overflow:hidden";
-  const svg = document.importNode(parsed, true);
+  const svg = document.adoptNode(parsed); // moved, not copied: a long PDF has tens of thousands of elements
   host.appendChild(svg);
   document.body.appendChild(host);
 
@@ -124,11 +129,15 @@ export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vec
     // row ("v2" vector layer C02, "i0" images on C00). Every shape counts as hiding what's beneath it, as
     // the receiving project decides whether a layer is drawn filled (its Fill or Line mode).
     const painted = [];
-    const paint = (key, el) => {
+    // k: the path's vertex task, when it only counts if the path turns out to draw something.
+    const paint = (key, el, k = -1) => {
       if (!orderLayers) return;
       const r = el.getBoundingClientRect();
-      if (r.width > 0 || r.height > 0) painted.push({ key, x0: r.left, x1: r.right, y0: r.top, y1: r.bottom });
+      if (r.width > 0 || r.height > 0) painted.push({ key, x0: r.left, x1: r.right, y0: r.top, y1: r.bottom, k });
     };
+    // Paths whose vertex lists the workers write: { i, d, m }. Their shapes are placeholders in
+    // `shapes` ({ k, layer }) until the answers are in.
+    const pathTasks = [], pathLayers = [];
     const images = new Map(); // base64 -> SourceHash
     let nextId = 0;
 
@@ -180,7 +189,10 @@ export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vec
     const skip = "defs, clipPath, mask, pattern, symbol, marker";
     const hidden = (style) => style.display === "none" || parseFloat(style.opacity) === 0;
 
-    for (const el of svg.querySelectorAll("path, rect, line, polyline, polygon, circle, ellipse, image, text")) {
+    const all = [...svg.querySelectorAll("path, rect, line, polyline, polygon, circle, ellipse, image, text")];
+    const pause = pauser(onProgress, "reading-lbrn2");
+    for (const [n, el] of all.entries()) {
+      await pause(n, all.length);
       if (el.closest(skip)) continue;
       const style = getComputedStyle(el);
       if (hidden(style)) continue;
@@ -276,12 +288,29 @@ export function svgToLbrn2(svgText, { orderLayers = false, textLayer = null, vec
       const outline = !!el.closest("#page-outlines");
       const glyph = el.classList.contains("glyph");
       const layer = outline ? T2 : glyph ? textLayer ?? pick(stroke || fill) : vectorLayer ?? pick(stroke || fill);
-      const s = pathShape(pathData(el), matrixOf(el), layer);
-      if (!s) continue;
-      useLayer(layer, !stroke && !outline);
-      if (!outline) paint("v" + layer, el);
-      shapes.push(s);
+      const k = pathTasks.length;
+      pathTasks.push({ i: k, d: pathData(el), m: matrixOf(el) });
+      pathLayers.push({ layer, filled: !stroke && !outline });
+      if (!outline) paint("v" + layer, el, k);
+      shapes.push({ k, layer });
     }
+
+    // The vertex lists, in the workers. One that fails there is written here instead.
+    const lists = await runInWorkers("lbrn2", pathTasks, () => ({}), onProgress, 500);
+    const shapeOf = (k) => {
+      const r = lists.get(k);
+      if (r.failed) return pathShape(pathTasks[k].d, pathTasks[k].m, pathLayers[k].layer);
+      return r.prims ? `    <Shape Type="Path" CutIndex="${pathLayers[k].layer}">\n        ${xform([1, 0, 0, 1, 0, 0])}\n`
+        + `        <VertList>${r.verts}</VertList>\n        <PrimList>${r.prims}</PrimList>\n    </Shape>\n` : "";
+    };
+    for (let k = 0; k < shapes.length; k++) {
+      if (typeof shapes[k] === "string") continue;
+      const { k: t } = shapes[k];
+      shapes[k] = shapeOf(t);
+      if (shapes[k]) useLayer(pathLayers[t].layer, pathLayers[t].filled);
+    }
+    const drew = (t) => { const r = lists.get(t); return r.failed ? !!pathShape(pathTasks[t].d, pathTasks[t].m, 0) : !!r.prims; };
+    for (let k = painted.length - 1; k >= 0; k--) if (painted[k].k >= 0 && !drew(painted[k].k)) painted.splice(k, 1);
 
     const priority = orderLayers ? layerPriorities(painted, [...vectorLayers.keys()], [...imageLayers]) : null;
     const name = (i) => (i === T1 ? "T1" : i === T2 ? "T2" : `C${String(i).padStart(2, "0")}`);
@@ -312,13 +341,19 @@ function layerPriorities(painted, vectorKeys, imageKeys) {
   const rank = new Map(rows.map((k, i) => [k, i]));
   // weight["a>b"]: area where a is painted over b
   const weight = new Map();
-  const order = painted.map((_, i) => i).sort((a, b) => painted[a].x0 - painted[b].x0);
+  // A sweep along the drawing's longer side, which finds the overlapping pairs with the fewest
+  // comparisons (pages are stacked one below the other, so along x every page overlaps every other).
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of painted) { x0 = Math.min(x0, p.x0); x1 = Math.max(x1, p.x1); y0 = Math.min(y0, p.y0); y1 = Math.max(y1, p.y1); }
+  const alongY = y1 - y0 > x1 - x0;
+  const lo = alongY ? "y0" : "x0", hi = alongY ? "y1" : "x1", lo2 = alongY ? "x0" : "y0", hi2 = alongY ? "x1" : "y1";
+  const order = painted.map((_, i) => i).sort((a, b) => painted[a][lo] - painted[b][lo]);
   for (let n = 0; n < order.length; n++) {
     const A = painted[order[n]];
-    for (let m = n + 1; m < order.length && painted[order[m]].x0 < A.x1; m++) {
+    for (let m = n + 1; m < order.length && painted[order[m]][lo] < A[hi]; m++) {
       const B = painted[order[m]];
       if (A.key === B.key) continue;
-      const dx = Math.min(A.x1, B.x1) - B.x0, dy = Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0);
+      const dx = Math.min(A[hi], B[hi]) - B[lo], dy = Math.min(A[hi2], B[hi2]) - Math.max(A[lo2], B[lo2]);
       if (!(dx > 0 && dy > 0)) continue;
       const w = dx * dy;
       const [lower, upper] = order[n] < order[m] ? [A, B] : [B, A];

@@ -4,6 +4,9 @@
 //     outline a thick line. regions: the clip regions the chunk uses, by id (kept for later chunks).
 //   { kind: "knockout", tasks, shapes }: one task per filled shape: cut what's painted on top out of
 //     it. shapes: the outlines the chunk uses (the shapes and their cutters), by index.
+//   { kind: "lbrn2", tasks }: one task per path of a LightBurn project: its VertList and PrimList,
+//     the path data d transformed by m (to mm, y up). Answers { verts, prims }, or {} when the path
+//     draws nothing.
 // run numbers the page's passes: the page keeps its workers between passes, and region ids only
 // hold within one run.
 // Every task is answered on its own as soon as it's done ({ i, ... }), so when one never ends the
@@ -30,6 +33,8 @@ onmessage = ({ data }) => {
     if (data.run !== regionsRun) { regions.clear(); regionsRun = data.run; }
     for (const [id, r] of Object.entries(data.regions)) if (!regions.has(id)) regions.set(id, parse(r));
     for (const t of data.tasks) postMessage({ i: t.i, ...attempt(() => pathTask(t)) });
+  } else if (data.kind === "lbrn2") {
+    for (const t of data.tasks) postMessage({ i: t.i, ...attempt(() => vertexLists(t)) });
   } else {
     const shapes = new Map(Object.entries(data.shapes).map(([k, s]) => [+k, parse(s)]));
     for (const t of data.tasks) postMessage({ i: t.i, ...attempt(() => knockout(t, shapes)) });
@@ -208,4 +213,36 @@ function knockout({ i, cutters: all }, shapes) {
   if (Math.abs(after - before) <= 1e-6 * before + 1e-9) return { same: true };
   if (isEmpty(result) || after < 1e-9) return { remove: true };
   return { d: result.pathData };
+}
+
+// ---------- LightBurn project paths ----------
+
+// As lbrn2.js writes numbers: at most 6 decimals, no trailing zeros, no "-0".
+const num = (n) => {
+  const s = (Math.round(n * 1e6) / 1e6).toFixed(6).replace(/\.?0+$/, "");
+  return s === "-0" ? "0" : s;
+};
+
+// The same lists as lbrn2.js pathShape(): vertices with their control points (absolute), and
+// primitives L (line) or B (Bezier) between vertex indexes; a closed subpath ends on its first vertex.
+function vertexLists({ d, m }) {
+  const item = new P.CompoundPath({ pathData: d, insert: false });
+  item.transform(new P.Matrix(...m));
+  let verts = "", prims = "", base = 0;
+  for (const path of item.children) {
+    const segs = path.segments;
+    if (segs.length < 2) continue;
+    const curves = segs.length - (path.closed ? 0 : 1);
+    const bez = (i) => !segs[i].handleOut.isZero() || !segs[(i + 1) % segs.length].handleIn.isZero();
+    segs.forEach((s, i) => {
+      const p = s.point;
+      verts += `V${num(p.x)} ${num(p.y)}`;
+      const out = i < curves && bez(i), into = (path.closed || i > 0) && bez((i - 1 + segs.length) % segs.length);
+      if (out) verts += `c0x${num(p.x + s.handleOut.x)}c0y${num(p.y + s.handleOut.y)}`;
+      if (into) verts += `c1x${num(p.x + s.handleIn.x)}c1y${num(p.y + s.handleIn.y)}`;
+    });
+    for (let i = 0; i < curves; i++) prims += `${bez(i) ? "B" : "L"}${base + i} ${base + ((i + 1) % segs.length)}`;
+    base += segs.length;
+  }
+  return prims ? { verts, prims } : {};
 }

@@ -44,6 +44,10 @@
   #status.err { color: var(--err); }
   #progress { display: block; width: 100%; height: 6px; margin: 20px 0 -12px; accent-color: var(--accent); }
   #progress[hidden] { display: none; }
+  .hg { display: none; }
+  label.working .hg { display: inline-block; margin-left: 6px; font-size: .9em; animation: hg 1.6s ease-in-out infinite; }
+  @keyframes hg { 0%, 35% { transform: rotate(0); } 50%, 85% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { label.working .hg { animation: none; } }
   #status .pages .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
   #status .pages .what { flex: 1 1 100%; }
   #status .pages .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
@@ -293,6 +297,38 @@ function setStatus(msg, isErr = false) {
   statusEl.textContent = msg;
   statusEl.className = isErr ? "err" : "";
 }
+// The long stages of a conversion: [words for the status, the options whose work it is].
+const PATH_OPTS = ["optClip", "optDash", "optStrokes"];
+const STAGES = {
+  "reading-paths": ["reading lines and clips", PATH_OPTS],
+  paths: ["cutting clipped and dashed lines", PATH_OPTS],
+  reading: ["reading shapes to cut covered areas", ["optKnockout"]],
+  knockout: ["cutting covered areas out of fills", ["optKnockout"]],
+  "reading-lbrn2": ["reading the drawing for the LightBurn project", ["optLbrn2", "optOrder"]],
+  lbrn2: ["writing the LightBurn project's paths", ["optLbrn2"]],
+};
+
+// A small turning hourglass next to the options (those switched on) whose work is running, so a
+// long conversion shows what it is spending its time on, and which option to switch off to make
+// it quicker next time. working([]) clears it.
+let workingOn = [];
+function working(ids) {
+  const labels = ids.filter((id) => $(id)?.checked).map((id) => $(id).closest("label")).filter(Boolean);
+  for (const l of workingOn) if (!labels.includes(l)) l.classList.remove("working");
+  for (const l of labels) {
+    l.classList.add("working");
+    if (l.querySelector(".hg")) continue;
+    const hg = Object.assign(document.createElement("span"), { className: "hg", textContent: "⏳",
+      title: "Working on this option now. Switching it off makes converting quicker." });
+    // At the end of the option's name (inside it, so it stays on the same line): after its <b>,
+    // inside its own text <span>, or at the end of the label.
+    const name = l.querySelector(":scope > span:not([data-opt]) > b")
+      ?? [...l.children].find((c) => c.tagName === "SPAN" && !c.hasAttribute("data-opt"));
+    if (!name) l.append(hg); else if (name.tagName === "B") name.after(hg); else name.append(hg);
+  }
+  workingOn = labels;
+}
+
 // The bar under the status: a fraction 0..1, or null to hide it.
 function setProgress(frac) {
   const bar = $("progress");
@@ -622,12 +658,12 @@ function fontWarnings(missing) {
 // The result's cards: the SVG and, when asked for, the same drawing as a project file. Returns the
 // file to save automatically: the project when there is one, otherwise the SVG (null if the project
 // was asked for but couldn't be made).
-function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes }) {
+async function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes, onProgress }) {
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
   previewUrls.add(url);
   const size = `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm`;
-  const project = IN_LIGHTBURN && $("optLbrn2").checked ? makeProject(name.replace(/\.svg$/i, ".lbrn2"), svg) : null;
+  const project = IN_LIGHTBURN && $("optLbrn2").checked ? await makeProject(name.replace(/\.svg$/i, ".lbrn2"), svg, onProgress) : null;
   // Inside LightBurn every download is an import. The file saved automatically is marked as such.
   const verb = IN_LIGHTBURN ? "Import" : "Download";
   const done = IN_LIGHTBURN ? "Imported ✓" : "Downloaded ✓";
@@ -652,10 +688,11 @@ function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, notes 
 
 // The same drawing as a native project file: editable text keeps its style, image clips become
 // masks and page outlines go on a tool layer.
-function makeProject(name, svg) {
+async function makeProject(name, svg, onProgress) {
   try {
     const layer = (id) => ($(id).value === "" ? null : +$(id).value);
-    const text = svgToLbrn2(svg, { orderLayers: $("optOrder").checked, textLayer: layer("optTextLayer"), vectorLayer: layer("optVectorLayer"), imageLayer: layer("optImageLayer") ?? 0 });
+    const text = await svgToLbrn2(svg, { orderLayers: $("optOrder").checked, textLayer: layer("optTextLayer"),
+      vectorLayer: layer("optVectorLayer"), imageLayer: layer("optImageLayer") ?? 0, onProgress });
     const blob = new Blob([text], { type: "application/octet-stream" });
     return { name, blob, shapes: (text.match(/<Shape Type="(?!Group)/g) || []).length };
   } catch (err) {
@@ -770,9 +807,13 @@ async function convertFile(file, auto) {
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
     const textAsPath = $("optText").checked;
-    const reading = (what) => ({ list, progress: (i, n) => { setStatus(`Converting ${file.name}: ${what} page ${i + 1} of ${n}…`); setProgress(i / n); } });
+    const reading = (what, ids = []) => ({ list, progress: (i, n) => {
+      setStatus(`Converting ${file.name}: ${what} page ${i + 1} of ${n}…`);
+      setProgress(i / n);
+      working(ids);
+    } });
     const build = async (families) => {
-      const r = await docToSvg(doc, textAsPath, clip, families, reading("reading"));
+      const r = await docToSvg(doc, textAsPath, clip, families, reading(families ? "outlining missing fonts, reading" : "reading", families ? ["optMissing"] : []));
       r.svg = expandUses(fixUnits(r.svg));
       if (!textAsPath) r.svg = styleOnTspans(renameFonts(r.svg));
       return r;
@@ -783,28 +824,31 @@ async function convertFile(file, auto) {
     let missing = textAsPath ? [] : missingFonts(r.svg), outlinedFonts = [];
     if (missing.length && $("optMissing").checked) {
       const stand = (f) => Object.keys(FONT_NAMES).filter((k) => FONT_NAMES[k] === f);
+      working(["optMissing"]);
       r = await build(new Set(missing.flatMap((f) => [f, ...stand(f)])));
       outlinedFonts = missing;
       missing = missingFonts(r.svg);
     }
     let { svg, pages, width, height, boxes } = r;
     const notes = []; // shown on the result: { text, title }
-    if (!textAsPath && $("optReflow").checked) svg = flowText(svg);
+    if (!textAsPath && $("optReflow").checked) { working(["optReflow"]); svg = flowText(svg); }
     const outlineStrokes = $("optStrokes").checked ? OUTLINE_STROKE_MM : 0, knockout = $("optKnockout").checked;
+    // Progress of the long stages: the words, the bar, and the options whose work it is.
+    const cutting = (done, total, stage) => {
+      const [words, ids] = STAGES[stage];
+      setStatus(`Converting ${file.name}: ${words}, ${done} of ${total} shapes…`);
+      setProgress(done / total);
+      working(ids);
+    };
     {
       setStatus(`Converting ${file.name}: ${knockout ? "cutting covered areas out of fills" : "cutting clipped and dashed lines"}…`);
       await new Promise((r) => setTimeout(r));
       const opts = { clip, dashes, outlineStrokes, imageMasks: true };
       let failed = 0;
-      const STAGES = { "reading-paths": "reading lines and clips", paths: "cutting clipped and dashed lines", reading: "reading shapes to cut covered areas", knockout: "cutting covered areas out of fills" };
-      const cutting = (done, total, stage) => {
-        setStatus(`Converting ${file.name}: ${STAGES[stage]}, ${done} of ${total} shapes…`);
-        setProgress(done / total);
-      };
       if (knockout && !textAsPath) {
         // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
         // shapes, then make the same cuts here.
-        const asShapes = expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("finding text to cut with,"))).svg));
+        const asShapes = expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("finding text to cut with,", ["optKnockout"]))).svg));
         const { edits } = await bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true, onProgress: cutting });
         failed = edits.failed;
         svg = await bakeGeometry(svg, { ...opts, onProgress: cutting });
@@ -832,7 +876,7 @@ async function convertFile(file, auto) {
     });
     if (auto && warnings.length && $("optAuto").checked) { $("optAuto").checked = false; autoStopped = true; }
     auto = auto && !warnings.length && $("optAuto").checked;
-    const result = addCard({
+    const result = await addCard({ onProgress: cutting,
       name, svg, pages, auto, warnings, notes,
       wmm: width * PT_TO_MM, hmm: height * PT_TO_MM,
       pathCount: (svg.match(/<path\b/g) || []).length,
@@ -885,6 +929,7 @@ function convertAll(getPdfs, auto) {
       setStatus("Conversion failed: " + (e.message || e), true);
     } finally {
       setProgress(null);
+      working([]);
       if (--queued === 0) drop.classList.remove("busy");
     }
   });

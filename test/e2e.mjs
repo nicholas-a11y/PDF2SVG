@@ -33,7 +33,7 @@ const input = await page.$("#file");
 async function toLbrn2(name, { wantText = false, opts = {} } = {}) {
   const res = await page.$eval(".card img", async (img, opts) => {
     const svg = await fetch(img.src).then((r) => r.text());
-    const text = window.__toLbrn2(svg, opts);
+    const text = await window.__toLbrn2(svg, opts);
     const doc = new DOMParser().parseFromString(text, "application/xml");
     const bad = doc.querySelector("parsererror");
     const count = (sel) => doc.querySelectorAll(sel).length;

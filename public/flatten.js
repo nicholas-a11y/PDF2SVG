@@ -28,7 +28,7 @@ export async function bakeGeometry(svgText, { clip = true, dashes = true, outlin
   const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml").documentElement;
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;left:-100000px;top:0;width:0;height:0;overflow:hidden;visibility:hidden";
-  const svg = document.importNode(parsed, true);
+  const svg = document.adoptNode(parsed);
   host.appendChild(svg);
   document.body.appendChild(host);
 
@@ -327,7 +327,7 @@ const area = (item) => item.area ?? 0;
 
 // Long loops pause about every 50 ms so the page can repaint and show progress. A message, not
 // setTimeout, which browsers slow to once a second in a tab that isn't showing.
-function pauser(onProgress, stage) {
+export function pauser(onProgress, stage) {
   let last = performance.now();
   return async (done, total) => {
     if (!onProgress || performance.now() - last < 50) return;
@@ -356,7 +356,7 @@ const giveBack = (w) => {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => { for (const x of idle.splice(0)) x.terminate(); }, IDLE_MS);
 };
-function runInWorkers(kind, tasks, pack, onProgress, chunkSize) {
+export function runInWorkers(kind, tasks, pack, onProgress, chunkSize) {
   return new Promise((resolve) => {
     const results = new Map(), queue = [...tasks];
     if (!tasks.length) { resolve(results); return; }
@@ -417,7 +417,7 @@ export function applyEdits(svgText, edits, skip = "clipPath, defs, mask, pattern
   const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml").documentElement;
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;left:-100000px;top:0;width:0;height:0;overflow:hidden;visibility:hidden";
-  const svg = document.importNode(parsed, true);
+  const svg = document.adoptNode(parsed);
   host.appendChild(svg);
   document.body.appendChild(host);
   try {
