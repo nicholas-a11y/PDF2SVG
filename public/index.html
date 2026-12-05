@@ -44,10 +44,11 @@
   #status.err { color: var(--err); }
   #progress { display: block; width: 100%; height: 6px; margin: 20px 0 -12px; accent-color: var(--accent); }
   #progress[hidden] { display: none; }
-  .hg { display: none; }
-  label.working .hg { display: inline-block; margin-left: 6px; font-size: .9em; animation: hg 1.6s ease-in-out infinite; }
-  @keyframes hg { 0%, 35% { transform: rotate(0); } 50%, 85% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { label.working .hg { animation: none; } }
+  label.job input[type=checkbox]:not(.switch) { appearance: none; width: 13px; height: 13px; box-sizing: border-box; border-radius: 3px;
+    border: 1.5px solid var(--fill, var(--accent)); background: linear-gradient(to top, var(--fill, var(--accent)) var(--p, 0%), transparent 0); }
+  label.ticked input[type=checkbox]:not(.switch) { animation: ticked .35s ease-out; }
+  @keyframes ticked { 0% { transform: scale(.6); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { label.ticked input[type=checkbox] { animation: none; } }
   #status .pages .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
   #status .pages .what { flex: 1 1 100%; }
   #status .pages .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px;
@@ -92,6 +93,8 @@
                            border-radius: 50%; background: #fff; transition: left .15s; }
   #lbOpts .switch:checked { background: #c2410c; }
   #lbOpts .switch:checked::after { left: 21px; }
+  #lbOpts .col label.job input { width: 18px; height: 18px; margin: 2px 0 0 1px; border-width: 2px; }
+  #lbOpts label.job .switch:checked { background: linear-gradient(to right, #c2410c var(--p, 0%), color-mix(in srgb, #c2410c 40%, var(--line)) 0); transition: none; }
   #lbOpts .cols { display: grid; grid-template-columns: 1fr 1.1fr 1fr; border-top: 1px solid var(--line); }
   #lbOpts .col label.pick { grid-template-columns: 1fr; gap: 3px; }
   #lbOpts select { font: inherit; font-size: 13px; padding: 3px 4px; border-radius: 6px; border: 1px solid var(--line);
@@ -108,7 +111,7 @@
   #lbOpts h4 + h4, #lbOpts label + h4 { margin-top: 6px; }
   #lbOpts h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
   #lbOpts .col label { display: grid; grid-template-columns: 20px 1fr; gap: 0 6px; font-size: 13.5px; cursor: pointer; }
-  #lbOpts .col label input { margin: 3px 0 0; accent-color: #c2410c; }
+  #lbOpts .col label input { margin: 3px 0 0; accent-color: #c2410c; --fill: #c2410c; }
   #lbOpts .col label small { grid-column: 2; color: var(--muted); font-size: 12.5px; line-height: 1.3; }
   #lbOpts .col label.off { opacity: .45; cursor: default; }
   @media (max-width: 600px) { #lbOpts .cols { grid-template-columns: 1fr; } #lbOpts .col + .col { border-left: 0; border-top: 1px solid var(--line); } }
@@ -308,25 +311,44 @@ const STAGES = {
   lbrn2: ["writing the LightBurn project's paths", ["optLbrn2"]],
 };
 
-// A small turning hourglass next to the options (those switched on) whose work is running, so a
-// long conversion shows what it is spending its time on, and which option to switch off to make
-// it quicker next time. working([]) clears it.
+// The options a conversion works on, in the order it gets to them. When a job starts, the boxes of
+// those switched on empty (jobStart); a box fills while its option is worked on (working), and gets
+// its tick back when that work is done: when the job moves on to a later option, or ends
+// (working(null)). So a long conversion shows what it is spending its time on, and which option to
+// switch off to make it quicker next time.
+const WORK_ORDER = ["optMissing", "optReflow", "optClip", "optDash", "optStrokes", "optKnockout", "optLbrn2", "optOrder"];
+const optLabel = (id) => $(id)?.closest("label");
 let workingOn = [];
-function working(ids) {
-  const labels = ids.filter((id) => $(id)?.checked).map((id) => $(id).closest("label")).filter(Boolean);
-  for (const l of workingOn) if (!labels.includes(l)) l.classList.remove("working");
-  for (const l of labels) {
-    l.classList.add("working");
-    if (l.querySelector(".hg")) continue;
-    const hg = Object.assign(document.createElement("span"), { className: "hg", textContent: "⏳",
-      title: "Working on this option now. Switching it off makes converting quicker." });
-    // At the end of the option's name (inside it, so it stays on the same line): after its <b>,
-    // inside its own text <span>, or at the end of the label.
-    const name = l.querySelector(":scope > span:not([data-opt]) > b")
-      ?? [...l.children].find((c) => c.tagName === "SPAN" && !c.hasAttribute("data-opt"));
-    if (!name) l.append(hg); else if (name.tagName === "B") name.after(hg); else name.append(hg);
+function tickBack(l) {
+  if (!l.classList.contains("job")) return;
+  l.classList.remove("job");
+  l.style.removeProperty("--p");
+  l.classList.add("ticked");
+  setTimeout(() => l.classList.remove("ticked"), 400);
+}
+function jobStart(ids) {
+  for (const id of ids) if ($(id)?.checked) optLabel(id)?.classList.add("job");
+}
+// ids: the options being worked on; frac: how far their work has got (0..1). null ends the job.
+function working(ids, frac = 0) {
+  if (ids === null) {
+    for (const id of WORK_ORDER) { const l = optLabel(id); if (l) tickBack(l); }
+    workingOn = [];
+    return;
   }
-  workingOn = labels;
+  const on = ids.filter((id) => $(id)?.checked);
+  if (!on.length) return; // a stage of no option's (reading the pages)
+  const first = Math.min(...on.map((id) => WORK_ORDER.indexOf(id)).filter((k) => k >= 0));
+  // Done: those worked on before and not now, and those the job has gone past.
+  for (const id of WORK_ORDER.slice(0, first)) { const l = optLabel(id); if (l) tickBack(l); }
+  for (const id of workingOn) if (!on.includes(id)) { const l = optLabel(id); if (l) tickBack(l); }
+  for (const id of on) {
+    const l = optLabel(id);
+    if (!l) continue;
+    l.classList.add("job");
+    l.style.setProperty("--p", (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + "%");
+  }
+  workingOn = on;
 }
 
 // The bar under the status: a fraction 0..1, or null to hide it.
@@ -807,10 +829,12 @@ async function convertFile(file, auto) {
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
     const textAsPath = $("optText").checked;
+    jobStart([...(textAsPath ? [] : ["optReflow"]), "optClip", "optDash", "optStrokes", "optKnockout",
+      ...(IN_LIGHTBURN && $("optLbrn2").checked ? ["optLbrn2", "optOrder"] : [])]);
     const reading = (what, ids = []) => ({ list, progress: (i, n) => {
       setStatus(`Converting ${file.name}: ${what} page ${i + 1} of ${n}…`);
       setProgress(i / n);
-      working(ids);
+      working(ids, i / n);
     } });
     const build = async (families) => {
       const r = await docToSvg(doc, textAsPath, clip, families, reading(families ? "outlining missing fonts, reading" : "reading", families ? ["optMissing"] : []));
@@ -838,7 +862,7 @@ async function convertFile(file, auto) {
       const [words, ids] = STAGES[stage];
       setStatus(`Converting ${file.name}: ${words}, ${done} of ${total} shapes…`);
       setProgress(done / total);
-      working(ids);
+      working(ids, stage.startsWith("reading") ? done / total / 2 : 0.5 + done / total / 2);
     };
     {
       setStatus(`Converting ${file.name}: ${knockout ? "cutting covered areas out of fills" : "cutting clipped and dashed lines"}…`);
@@ -929,7 +953,7 @@ function convertAll(getPdfs, auto) {
       setStatus("Conversion failed: " + (e.message || e), true);
     } finally {
       setProgress(null);
-      working([]);
+      working(null);
       if (--queued === 0) drop.classList.remove("busy");
     }
   });
