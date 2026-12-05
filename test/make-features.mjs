@@ -219,9 +219,8 @@ header(40, "Page 2: lines", "Compare Split dashed lines, Outline thick lines, Cu
 
 // Duplicates: a drawing program's loop can draw the same line several times in one place.
 { const [x, y] = box(6);
-  label(x, y, "17. Duplicate lines", "Remove duplicates ON: the green line, drawn 3 times in one place, comes", "in once. The see-through blue line, drawn twice, stays twice (it's darker).");
-  for (let k = 0; k < 3; k++) c += `${GREEN} RG 2 w ${x + 20} ${y + 60} m ${x + 220} ${y + 60} l S\n`;
-  for (let k = 0; k < 2; k++) c += `q /GS1 gs ${BLUE} RG 2 w ${x + 20} ${y + 25} m ${x + 220} ${y + 25} l S Q\n`;
+  label(x, y, "17. Duplicate lines", "Remove duplicates ON: the green line, drawn 3 times in one place, comes", "in once. OFF: all 3 copies come in, so the line is cut 3 times.");
+  for (let k = 0; k < 3; k++) c += `${GREEN} RG 2 w ${x + 20} ${y + 40} m ${x + 220} ${y + 40} l S\n`;
   c += `0 G 1 w\n`; }
 endPage();
 

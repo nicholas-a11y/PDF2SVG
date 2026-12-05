@@ -142,7 +142,7 @@
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label title="Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave like the PDF shows them. Thinner lines stay lines, for cutting. Turn off to keep every line as a line (its width isn't kept)."><input type="checkbox" id="optStrokes"> Outline thick lines</label>
     <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving the result matches what the PDF shows. Turn off to keep every shape whole, with overlaps."><input type="checkbox" id="optKnockout"> Cut covered areas out of fills</label>
-    <label title="Lines and shapes the PDF draws more than once in the same place come in once, so they aren't cut or engraved again and again. The drawing looks the same. Copies that are see-through stay, as each one darkens it."><input type="checkbox" id="optDups" checked> Remove duplicates</label>
+    <label title="Lines and shapes the PDF draws more than once in the same place come in once, so they aren't cut or engraved again and again. The drawing looks the same."><input type="checkbox" id="optDups" checked> Remove duplicates</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
     <input type="checkbox" id="optLbrn2" hidden> <!-- shown inside LightBurn, in #lbOpts -->
     <div id="optNotes"></div> <!-- warnings about combinations of options (NOTES) -->
@@ -153,51 +153,49 @@
   <!-- Inside LightBurn the same options, laid out with explanations. The checkboxes above are moved
        into the slots ([data-opt]); "Keep text editable" is the reverse of "Convert text to outlines". -->
   <div id="lbOpts" hidden>
-    <label class="fmt" title="On: each PDF becomes a LightBurn project with editable text, photo masks and colour layers. Off: an SVG, with text as shapes. Switching resets the settings below to suit the file type.">
+    <label class="fmt">
       <span data-opt="optLbrn2"></span>
       <span><b>Import as LightBurn project (.lbrn2)</b>
         <span>Editable text keeps its font, bold and italic; cropped photos get masks; colours go on matching layers. Off: imports an SVG.</span></span>
     </label>
     <div class="cols">
       <div class="col"><h4>Text</h4>
-        <label data-svg-title="Text stays text you can retype in LightBurn, with its font and bold. It needs the PDF&#39;s fonts installed on this computer. Some styles, such as italic, may not come through LightBurn&#39;s SVG import. Off: all text becomes shapes that look exactly like the PDF."
-          title="Text stays text you can retype in LightBurn, with its font, bold and italic. It needs the PDF's fonts installed on this computer. Off: all text becomes shapes that look exactly like the PDF.">
+        <label>
           <input type="checkbox" id="optEditable"><span>Keep text editable</span>
           <small>Text you can retype. Needs the PDF's fonts installed. Off: text becomes exact shapes.</small></label>
-        <label data-dep title="Text in fonts that aren't installed on this computer becomes shapes, so it looks like the PDF. All other text stays editable.">
+        <label data-dep>
           <span data-opt="optMissing"></span><span>Outline missing fonts</span>
           <small>Text in fonts this computer doesn't have becomes shapes; the rest stays editable.</small></label>
-        <label data-dep title="Each line keeps one start position, so words flow normally when you edit them. Off: every letter stays exactly where the PDF puts it.">
+        <label data-dep>
           <span data-opt="optReflow"></span><span>Reflow text</span>
           <small>Each line flows normally as you edit it. Off: every letter stays where the PDF put it.</small></label>
         <small class="clash" data-note="perLetter" hidden></small>
       </div>
       <div class="col"><h4>Graphics</h4>
-        <label title="Cuts lines and shapes down to what's visible in the PDF, and removes photos that are entirely hidden. Off: everything in the PDF, including hidden parts. Photos cropped to a shape stay cropped either way: the whole photo is kept, with a mask.">
+        <label>
           <span data-opt="optClip"></span><span>Crop hidden and off-page artwork</span>
           <small>Keeps only what the PDF shows. Cropped photos keep their mask either way.</small></label>
-        <label title="Each dash becomes its own line, so it cuts as a dash. Off: a dashed line is one line, which cuts solid.">
+        <label>
           <span data-opt="optDash"></span><span>Split dashed lines into dashes</span>
           <small>Each dash cuts as a dash. Off: a dashed line is one solid line.</small></label>
-        <label title="Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave like the PDF shows them. Thinner lines stay lines, for cutting. Off: every line is a line, and its width isn't kept.">
+        <label>
           <span data-opt="optStrokes"></span><span>Outline thick lines</span>
           <small>Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines.</small></label>
-        <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving matches what the PDF shows. Text you edit later keeps the old cut-out. Off: every shape stays whole, and overlaps are engraved twice.">
+        <label>
           <span data-opt="optKnockout"></span><span>Cut covered areas out of fills</span>
           <small>What's on top is cut out of the fills below, so overlaps aren't engraved twice.</small></label>
         <small class="clash" data-note="knockText" hidden></small>
         <small class="clash" data-note="knockClip" hidden></small>
-        <label title="Lines and shapes the PDF draws more than once in the same place come in once, so they aren't cut or engraved again and again. The drawing looks the same. Copies that are see-through stay, as each one darkens it.">
+        <label>
           <span data-opt="optDups"></span><span>Remove duplicates</span>
           <small>Lines and shapes drawn more than once in the same place come in once, so they aren't cut twice.</small></label>
-        <label data-svg-title="A thin rectangle around each page, to line the design up on your material. In an SVG it is blue, so it lands on layer C14, which is cut unless you turn that layer off. It isn&#39;t part of the PDF."
-          data-svg-small="A rectangle around each page, in blue (layer C14), to line the design up. Turn C14 off so it isn&#39;t cut."
-          title="A thin rectangle around each page, to line the design up on your material. In a project it goes on tool layer T2, so it isn't cut. It isn't part of the PDF.">
+        <label
+          data-svg-small="A rectangle around each page, in blue (layer C14), to line the design up. Turn C14 off so it isn&#39;t cut.">
           <span data-opt="optOutline"></span><span>Add page outlines</span>
           <small>A rectangle around each page, on a tool layer (not cut), to line the design up.</small></label>
       </div>
       <div class="col"><h4>Layers</h4>
-        <label data-proj title="LightBurn draws layers further down the Cuts/Layers list on top, and outputs them later. This orders the project's layers so that what's on top in the PDF is on top in LightBurn. A layer that is both above and below another follows the larger overlap. It applies when you choose Open in LightBurn's prompt: Import keeps your project's layer order (by layer number in a new project). LightBurn only asks Open or Import while the drawing is empty; once it has shapes, every result is imported. Use File &gt; New to get the choice back. To keep text on top when importing, choose a high-numbered Text layer.">
+        <label data-proj>
           <span data-opt="optOrder"></span><span>Order layers like the PDF</span>
           <small>What's on top in the PDF is on top in LightBurn, when you choose Open (Import keeps your order). LightBurn only offers Open for an empty drawing: use File &gt; New first.</small></label>
         <label data-proj class="pick" title="The layer for all text, both editable text and text drawn as shapes. By colour: each text colour goes to its nearest layer, like other shapes. When importing into a new project, higher-numbered layers are drawn on top, so a high number keeps text above filled shapes.">
@@ -208,7 +206,7 @@
         <label data-proj class="pick" title="The layer for all photos and other images.">
           <span>Images layer</span><select id="optImageLayer"></select></label>
         <h4>Download</h4>
-        <label title="Imports each result into LightBurn as soon as it's ready. A result with a warning waits, so you can read the warning first. Off: import from the result.">
+        <label>
           <span data-opt="optAuto"></span><span>Import automatically</span>
           <small>Imports each result as soon as it's ready. A result with a warning waits for you.</small></label>
       </div>
@@ -297,7 +295,7 @@ if (IN_LIGHTBURN) {
   applyPreset(PRESETS.lbrn2);
   const demo = $("demoLink");
   demo.removeAttribute("download");
-  Object.assign(demo, { target: "_blank", rel: "noopener", title: "Opens in your web browser" });
+  Object.assign(demo, { target: "_blank", rel: "noopener" });
 }
 
 function setStatus(msg, isErr = false) {
@@ -595,6 +593,9 @@ function clearResults() {
 // A result card: preview, file name, details, warnings and a download button. `secondary` draws the
 // button outlined (the other file type, when there are two); `done` is shown under it.
 // Each warning is { text, title?, actions?: [{ label, run, title? }] }; each note is { text, title? }.
+// Tooltips: none inside LightBurn, where the options and results explain themselves in their text.
+const tip = (text) => (IN_LIGHTBURN ? "" : text ?? "");
+
 function makeCard({ name, previewUrl, meta, button, secondary = false, done = "", onDownload, error = false, warnings = [], notes = [] }) {
   const card = document.createElement("div");
   card.className = "card";
@@ -610,15 +611,15 @@ function makeCard({ name, previewUrl, meta, button, secondary = false, done = ""
   card.querySelector(".meta").textContent = meta;
   card.querySelector(".meta").classList.toggle("err", error);
   for (const w of warnings) {
-    const div = Object.assign(document.createElement("div"), { className: "warn", textContent: "⚠ " + w.text, title: w.title ?? "" });
+    const div = Object.assign(document.createElement("div"), { className: "warn", textContent: "⚠ " + w.text, title: tip(w.title) });
     (w.actions ?? []).forEach((act, i) => {
-      const a = Object.assign(document.createElement("a"), { href: "#", textContent: act.label, title: act.title ?? "" });
+      const a = Object.assign(document.createElement("a"), { href: "#", textContent: act.label, title: tip(act.title) });
       a.addEventListener("click", (e) => { e.preventDefault(); act.run(); });
       div.append(i ? " · " : " ", a);
     });
     card.querySelector(".dl").before(div);
   }
-  for (const n of notes) card.querySelector(".dl").before(Object.assign(document.createElement("div"), { className: "note", textContent: n.text, title: n.title ?? "" }));
+  for (const n of notes) card.querySelector(".dl").before(Object.assign(document.createElement("div"), { className: "note", textContent: n.text, title: tip(n.title) }));
   card.querySelector(".dl").remove();
   if (onDownload) {
     const act = Object.assign(document.createElement("div"), { className: "act" });
@@ -1016,15 +1017,13 @@ $("optEditable").addEventListener("change", () => {
   $("optText").dispatchEvent(new Event("change"));
 });
 // Switching the file type resets the settings to suit it (the change also rebuilds the result).
-// Some explanations differ by file type ([data-svg-title], [data-svg-small]); the project wording is
-// the markup default, kept in data-lbrn2-* the first time.
+// Some explanations differ by file type ([data-svg-small]); the project wording is the markup
+// default, kept in data-lbrn2-small the first time.
 const syncFormatText = () => {
   const fmt = $("optLbrn2").checked ? "lbrn2" : "svg";
-  for (const label of document.querySelectorAll("#lbOpts [data-svg-title]")) {
+  for (const label of document.querySelectorAll("#lbOpts [data-svg-small]")) {
     const small = label.querySelector("small");
-    label.dataset.lbrn2Title ??= label.title;
     label.dataset.lbrn2Small ??= small.textContent;
-    label.title = label.dataset[fmt + "Title"];
     small.textContent = label.dataset[fmt + "Small"] ?? label.dataset.lbrn2Small;
   }
   // Settings that only apply to the project file are dimmed without one.
