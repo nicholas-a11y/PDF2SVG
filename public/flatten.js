@@ -16,11 +16,13 @@ const EPS = 1e-6;
 //     otherwise leaves clips where MuPDF puts them. A mask hides part of a photo without changing it.
 //   wantEdits: return { svg, edits } instead of the SVG, edits being what knockout changed (see
 //     applyEdits, which carries them over to the same drawing with editable text).
+//   dedupe: shapes drawn more than once in the same place keep only their last copy (see
+//     dropDuplicates); stats.duplicates is set to how many copies went.
 //   onProgress(done, total, stage): how far it has got; stage is "reading-paths" or "paths" (clips,
 //     dashes, thick lines: reading, then cutting), "reading" or "knockout" (the same for knockout).
 // Async: knockout runs in workers. edits.failed counts shapes knockout had to leave whole.
-export async function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrokes = 0, knockout = false, imageMasks = false, wantEdits = false, onProgress } = {}) {
-  if (!clip && !dashes && !outlineStrokes && !knockout && !imageMasks) return wantEdits ? { svg: svgText, edits: new Map() } : svgText;
+export async function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrokes = 0, knockout = false, imageMasks = false, wantEdits = false, dedupe = false, stats = {}, onProgress } = {}) {
+  if (!clip && !dashes && !outlineStrokes && !knockout && !imageMasks && !dedupe) return wantEdits ? { svg: svgText, edits: new Map() } : svgText;
   const P = window.paper;
   P.setup(new P.Size(1, 1)); // headless Paper project, used only for geometry
 
@@ -36,6 +38,8 @@ export async function bakeGeometry(svgText, { clip = true, dashes = true, outlin
     const regionCache = new Map();
     const toPaper = (m) => new P.Matrix(m.a, m.b, m.c, m.d, m.e, m.f);
     const skip = "clipPath, defs, mask, pattern, symbol, marker";
+    // First, so the copies dropped aren't cut, dashed or outlined for nothing.
+    if (dedupe) stats.duplicates = dropDuplicates(svg, skip);
 
     // Clip region (in screen space) for an element carrying clip-path="url(#id)".
     const regionFor = (el) => {
@@ -189,6 +193,41 @@ export async function bakeGeometry(svgText, { clip = true, dashes = true, outlin
 
 const PT_TO_MM = 25.4 / 72;
 const NS = "http://www.w3.org/2000/svg";
+
+// Shapes drawn more than once in the same place with the same paint (a drawing program's loop that
+// draws a grid line on every pass, say) keep only their last copy, so a laser doesn't cut or engrave
+// them again and again. Only exact copies count: the same element (but for its id) inside the same
+// chain of groups (transforms, clips, paint). The last copy is what ends up on top, so with opaque
+// paint the drawing looks just the same. Copies that let what's below show through (opacity, a
+// blend mode, a mask or filter, a gradient or pattern) all stay: each one changes the look. Letters
+// (class glyph) are left alone, so the same drawing with text kept as text loses the same shapes.
+// Returns how many copies were removed.
+const DUP_SHAPES = "path:not(.glyph), line, polyline, polygon, rect, circle, ellipse";
+const SEE_THROUGH = /opacity(?:="|:\s*)(?!1(?:\.0*)?(?:[";\s]|$))|mix-blend-mode|\bmask[=:]|\bfilter[=:]|(?:fill|stroke)(?:="|:\s*)url/;
+function dropDuplicates(svg, skip) {
+  const own = (el) => {
+    let k = el.tagName;
+    for (const a of el.attributes) if (a.name !== "id") k += ` ${a.name}="${a.value}"`;
+    return k;
+  };
+  const chains = new Map();
+  const chain = (g) => {
+    if (!g || g === svg) return "";
+    if (!chains.has(g)) chains.set(g, chain(g.parentElement) + "|" + own(g));
+    return chains.get(g);
+  };
+  const copies = new Map(); // key -> the elements drawn with it, in order
+  for (const el of svg.querySelectorAll(DUP_SHAPES)) {
+    if (el.closest(skip)) continue;
+    const key = own(el) + chain(el.parentElement);
+    if (SEE_THROUGH.test(key)) continue;
+    const list = copies.get(key);
+    if (list) list.push(el); else copies.set(key, [el]);
+  }
+  let removed = 0;
+  for (const list of copies.values()) for (let k = 0; k < list.length - 1; k++, removed++) list[k].remove();
+  return removed;
+}
 
 // The elements knockout edits are numbered by: shapes and images, in drawing order, not counting
 // glyphs. The same drawing with text kept as text numbers them the same way.

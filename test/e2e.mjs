@@ -188,6 +188,25 @@ if (!process.argv.slice(2).length) {
   if (!glyphs || onText < glyphs) throw new Error(`${glyphs} glyph paths, only ${onText} on the text layer`);
   console.log(`layers: C00 (priority ${pr[0]}) above C08 (${pr[8]}); text on C05, vectors on C09, images on C07; ${glyphs} glyph paths on the text layer`);
 
+  // Remove duplicates (page 2, box 17): the green line drawn 3 times comes in once; the see-through
+  // blue line drawn twice stays twice. Off, every copy is kept.
+  const copies = (svg) => {
+    const n = new Map();
+    for (const [tag] of svg.matchAll(/<path\b[^>]*>/g)) { const k = tag.replace(/ id="[^"]*"/, ""); n.set(k, (n.get(k) ?? 0) + 1); }
+    const extra = (see) => [...n].filter(([k, c]) => c > 1 && /opacity="0?\.5"/.test(k) === see).reduce((a, [, c]) => a + c - 1, 0);
+    return { opaque: extra(false), seeThrough: extra(true) };
+  };
+  const dedupedSvg = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
+  fs.writeFileSync(path.join(outDir, "features-deduped.svg"), dedupedSvg);
+  const deduped = copies(dedupedSvg);
+  const dupNote = await page.$$eval(".card .note", (n) => n.map((e) => e.textContent).find((t) => /duplicate/.test(t)) ?? "");
+  const allCopies = copies(await rebuilt(() => page.click("#optDups")));
+  if (deduped.opaque || !deduped.seeThrough) throw new Error(`Remove duplicates ON: opaque copies should go, see-through ones stay: ${JSON.stringify(deduped)}`);
+  if (allCopies.opaque < 2) throw new Error(`Remove duplicates OFF: the green line's 3 copies should stay: ${JSON.stringify(allCopies)}`);
+  if (!/Removed \d+ duplicate/.test(dupNote)) throw new Error("Remove duplicates ON: the result should say how many copies went");
+  console.log(`duplicates: ${allCopies.opaque} opaque copies removed (${dupNote.slice(0, 40)}…), ${deduped.seeThrough} see-through kept`);
+  await rebuilt(() => page.click("#optDups"));
+
   // Outline thick lines: lines 0.2 mm or wider become fills; 0.5 pt (0.18 mm) lines stay lines.
   const widths = (s) => [...s.matchAll(/stroke-width="([^"]*)"/g)].map((m) => parseFloat(m[1]));
   const before = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
@@ -210,7 +229,8 @@ if (!process.argv.slice(2).length) {
   const cutOutlined = await rebuilt(() => page.click("#optKnockout"));
   await editable(true);
   const cutText = await page.$eval(".card img", (img) => fetch(img.src).then((r) => r.text()));
-  if (await page.$(".card .note")) throw new Error("knockout with editable text shouldn't need a fallback note: " + await page.$eval(".card .note", (e) => e.textContent));
+  const fallback = await page.$$eval(".card .note", (n) => n.map((e) => e.textContent).find((t) => /couldn't be cut/.test(t)));
+  if (fallback) throw new Error("knockout with editable text shouldn't need a fallback note: " + fallback);
   if (!(evenodd(cutOutlined) > plain && evenodd(cutText) > plain)) throw new Error(`knockout should cut shapes: ${plain} -> ${evenodd(cutOutlined)} (outlined), ${evenodd(cutText)} (editable)`);
   if (evenodd(cutText) !== evenodd(cutOutlined)) throw new Error(`editable text should get the same cuts: ${evenodd(cutText)} vs ${evenodd(cutOutlined)}`);
   fs.writeFileSync(path.join(outDir, "features-knockout.svg"), cutText);

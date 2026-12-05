@@ -142,6 +142,7 @@
     <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
     <label title="Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave like the PDF shows them. Thinner lines stay lines, for cutting. Turn off to keep every line as a line (its width isn't kept)."><input type="checkbox" id="optStrokes"> Outline thick lines</label>
     <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving the result matches what the PDF shows. Turn off to keep every shape whole, with overlaps."><input type="checkbox" id="optKnockout"> Cut covered areas out of fills</label>
+    <label title="Lines and shapes the PDF draws more than once in the same place come in once, so they aren't cut or engraved again and again. The drawing looks the same. Copies that are see-through stay, as each one darkens it."><input type="checkbox" id="optDups" checked> Remove duplicates</label>
     <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
     <input type="checkbox" id="optLbrn2" hidden> <!-- shown inside LightBurn, in #lbOpts -->
     <div id="optNotes"></div> <!-- warnings about combinations of options (NOTES) -->
@@ -186,6 +187,9 @@
           <small>What's on top is cut out of the fills below, so overlaps aren't engraved twice.</small></label>
         <small class="clash" data-note="knockText" hidden></small>
         <small class="clash" data-note="knockClip" hidden></small>
+        <label title="Lines and shapes the PDF draws more than once in the same place come in once, so they aren't cut or engraved again and again. The drawing looks the same. Copies that are see-through stay, as each one darkens it.">
+          <span data-opt="optDups"></span><span>Remove duplicates</span>
+          <small>Lines and shapes drawn more than once in the same place come in once, so they aren't cut twice.</small></label>
         <label data-svg-title="A thin rectangle around each page, to line the design up on your material. In an SVG it is blue, so it lands on layer C14, which is cut unless you turn that layer off. It isn&#39;t part of the PDF."
           data-svg-small="A rectangle around each page, in blue (layer C14), to line the design up. Turn C14 off so it isn&#39;t cut."
           title="A thin rectangle around each page, to line the design up on your material. In a project it goes on tool layer T2, so it isn't cut. It isn't part of the PDF.">
@@ -867,7 +871,8 @@ async function convertFile(file, auto) {
     {
       setStatus(`Converting ${file.name}: ${knockout ? "cutting covered areas out of fills" : "cutting clipped and dashed lines"}…`);
       await new Promise((r) => setTimeout(r));
-      const opts = { clip, dashes, outlineStrokes, imageMasks: true };
+      const stats = {};
+      const opts = { clip, dashes, outlineStrokes, imageMasks: true, dedupe: $("optDups").checked, stats };
       let failed = 0;
       if (knockout && !textAsPath) {
         // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
@@ -885,6 +890,8 @@ async function convertFile(file, auto) {
         const r = await bakeGeometry(svg, { ...opts, knockout, wantEdits: true, onProgress: cutting });
         svg = r.svg; failed = r.edits.failed ?? 0;
       }
+      if (stats.duplicates) notes.push({ text: `Removed ${stats.duplicates} duplicate${stats.duplicates === 1 ? "" : "s"}: lines or shapes the PDF draws more than once in the same place.`,
+        title: "Remove duplicates: each is now drawn once, so it isn't cut or engraved again and again. The drawing looks the same. Switch the option off to keep every copy." });
       if (failed) notes.push({ text: `${failed} shape${failed === 1 ? " was" : "s were"} too complex to cut what's on top out of, and ${failed === 1 ? "was" : "were"} left whole.`,
         title: "Cut covered areas out of fills: cutting these shapes failed or took too long, so they keep their full outline and may be engraved twice where something covers them." });
     }
@@ -960,7 +967,7 @@ function convertAll(getPdfs, auto) {
   return chain;
 }
 
-for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "optStrokes", "optKnockout", "optOutline", "optLbrn2",
+for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "optStrokes", "optKnockout", "optDups", "optOutline", "optLbrn2",
   "optOrder", "optTextLayer", "optVectorLayer", "optImageLayer"])
   $(id).addEventListener("change", rebuild);
 

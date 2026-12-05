@@ -163,7 +163,7 @@ header(40, "Page 1: text", "Compare Keep text editable off and on; with it on, a
 endPage();
 
 // ===== Page 2: lines =====
-header(40, "Page 2: lines", "Compare Split dashed lines, Outline thick lines and Cut covered areas on and off.");
+header(40, "Page 2: lines", "Compare Split dashed lines, Outline thick lines, Cut covered areas and Remove duplicates on and off.");
 
 // "Outline thick lines" turns lines 0.2 mm (0.57 pt) or wider into filled shapes.
 { const [x, y] = box(0);
@@ -216,43 +216,50 @@ header(40, "Page 2: lines", "Compare Split dashed lines, Outline thick lines and
   label(x, y, "16. Shapes with a thick outline", "Outline thick lines ON: the 5 pt outline becomes a ring of its own,", "on top of the fill. Off: one shape, outline as a thin line.");
   c += `5 w ${BLUE} RG ${GREEN} rg ${circle(x + 70, y + 42, 35)}B\n`;
   c += `${ORANGE} rg ${RED} RG ${x + 140} ${y + 10} 80 65 re B 0 G 0 g 1 w\n`; }
+
+// Duplicates: a drawing program's loop can draw the same line several times in one place.
+{ const [x, y] = box(6);
+  label(x, y, "17. Duplicate lines", "Remove duplicates ON: the green line, drawn 3 times in one place, comes", "in once. The see-through blue line, drawn twice, stays twice (it's darker).");
+  for (let k = 0; k < 3; k++) c += `${GREEN} RG 2 w ${x + 20} ${y + 60} m ${x + 220} ${y + 60} l S\n`;
+  for (let k = 0; k < 2; k++) c += `q /GS1 gs ${BLUE} RG 2 w ${x + 20} ${y + 25} m ${x + 220} ${y + 25} l S Q\n`;
+  c += `0 G 1 w\n`; }
 endPage();
 
 // ===== Page 3: fills, text on fills, and photos =====
 header(40, "Page 3: fills, text on fills, and photos", "Compare Cut covered areas and Order layers on and off, and the layer pickers.");
 
 { const [x, y] = box(0);
-  label(x, y, "17. Filled shapes", "A solid square, and a ring with a hole.", "Both come in filled; the hole stays open.");
+  label(x, y, "18. Filled shapes", "A solid square, and a ring with a hole.", "Both come in filled; the hole stays open.");
   c += `0 g ${x + 10} ${y + 5} 80 80 re f\n`;
   c += `${circle(x + 170, y + 45, 40)}${circle(x + 170, y + 45, 20)}f*\n`; }
 
 // Stacking: painted green, then orange, then blue (layers C03, C05, C01: blue is on top but has the
 // lowest layer number, so ordering by number puts it underneath).
 { const [x, y] = box(1);
-  label(x, y, "18. Overlapping fills", "Painted green, then orange, then blue (on top). Order layers keeps", "blue on top when opened; Cut covered areas removes the overlaps.");
+  label(x, y, "19. Overlapping fills", "Painted green, then orange, then blue (on top). Order layers keeps", "blue on top when opened; Cut covered areas removes the overlaps.");
   c += `${GREEN} rg ${x + 20} ${y + 5} 100 80 re f\n`;
   c += `${ORANGE} rg ${circle(x + 130, y + 45, 42)}f\n`;
   c += `${BLUE} rg ${x + 150} ${y + 5} m ${x + 230} ${y + 5} l ${x + 190} ${y + 88} l h f 0 g\n`; }
 
 { const [x, y] = box(2);
-  label(x, y, "19. Transparency", "The blue square is 50% see-through over the red one. Laser software", "draws it solid; Cut covered areas cuts it out of the red square.");
+  label(x, y, "20. Transparency", "The blue square is 50% see-through over the red one. Laser software", "draws it solid; Cut covered areas cuts it out of the red square.");
   c += `${RED} rg ${x + 40} ${y + 10} 90 70 re f\n`;
   c += `q /GS1 gs ${BLUE} rg ${x + 100} ${y} 90 70 re f Q 0 g\n`; }
 
 // Text on a filled panel: knockout cuts the letters out of the panel; stacking decides
 // whether the text is visible (panel light grey -> C08, text black -> C00).
 { const [x, y] = box(3);
-  label(x, y, "20. Text on a filled panel", "Cut covered areas ON: the letters are cut out of the grey panel.", "Order layers ON: the text (C00) is drawn above the panel (C08).");
+  label(x, y, "21. Text on a filled panel", "Cut covered areas ON: the letters are cut out of the grey panel.", "Order layers ON: the text (C00) is drawn above the panel (C08).");
   c += `${PANEL} rg ${x} ${y} 240 80 re f\n`;
   c += `0 g BT /F2 30 Tf ${x + 22} ${y + 40} Td (ENGRAVE) Tj ET\n`;
   c += `BT /F1 12 Tf ${x + 22} ${y + 18} Td (Text over a filled shape) Tj ET\n`; }
 
 { const [x, y] = box(4);
-  label(x, y, "21. Colour fade", "A blue-to-yellow fade (a PDF shading).", "It comes in as a picture, on the images layer.");
+  label(x, y, "22. Colour fade", "A blue-to-yellow fade (a PDF shading).", "It comes in as a picture, on the images layer.");
   c += `q ${x} ${y} 240 80 re W n 1 0 0 1 ${x} ${y} cm /Sh1 sh Q\n`; }
 
 { const [x, y] = box(5), a = Math.PI / 6;
-  label(x, y, "22. Photos: straight, turned and mirrored", "The same photo three times: as is, turned 30 degrees, and mirrored.", "Each keeps its pixels; turning and mirroring are kept as placement.");
+  label(x, y, "23. Photos: straight, turned and mirrored", "The same photo three times: as is, turned 30 degrees, and mirrored.", "Each keeps its pixels; turning and mirroring are kept as placement.");
   photo(72, 48, x, y + 20);
   c += `q ${(66 * Math.cos(a)).toFixed(3)} ${(66 * Math.sin(a)).toFixed(3)} ${(-44 * Math.sin(a)).toFixed(3)} ${(44 * Math.cos(a)).toFixed(3)} ${x + 112} ${y + 8} cm /Im1 Do Q\n`;
   photo(-72, 48, x + 240, y + 20); }
@@ -260,7 +267,7 @@ header(40, "Page 3: fills, text on fills, and photos", "Compare Cut covered area
 // A business card at true size (85 x 55 mm): a wood-grain picture edge to edge, with a logo and text
 // on it. Knockout cuts the logo and text out of the photo (its mask).
 { const [x] = box(6), y = 120, w = 85 * 72 / 25.4, h = 55 * 72 / 25.4;
-  label(x, 200, "23. Business card: a picture with a logo and text on it", "Cut covered areas ON: the logo and text are cut out of the wood picture,", "so it isn't engraved under them. True size: 85 x 55 mm.");
+  label(x, 200, "24. Business card: a picture with a logo and text on it", "Cut covered areas ON: the logo and text are cut out of the wood picture,", "so it isn't engraved under them. True size: 85 x 55 mm.");
   c += `q ${w} 0 0 ${h} ${x} ${y} cm /Im2 Do Q
 `;
   c += `${ORANGE} rg ${x + 12} ${y + h - 52} 40 40 re f
@@ -279,7 +286,7 @@ endPage();
 header(40, "Page 4: cropping, true size and PDF features", "Compare Crop hidden and off-page artwork on and off.");
 
 { const [x, y] = box(0), cx = x + 120, cy = y + 42;
-  label(x, y, "24. Lines cropped to a circle", "A grid cropped to the red circle (a PDF clipping path). Crop ON: the", "lines are cut at the circle. OFF: the whole grid comes in.");
+  label(x, y, "25. Lines cropped to a circle", "A grid cropped to the red circle (a PDF clipping path). Crop ON: the", "lines are cut at the circle. OFF: the whole grid comes in.");
   c += `q ${circle(cx, cy, 40)}W n 0 G 1 w
 `;
   for (let i = 0; i <= 16; i++) c += `${x + i * 15} ${y} m ${x + i * 15} ${y + 85} l S
@@ -291,14 +298,14 @@ header(40, "Page 4: cropping, true size and PDF features", "Compare Crop hidden 
 
 // Photo cropped to a shape, with a frame: crop + mask + outline together.
 { const [x, y] = box(1);
-  label(x, y, "25. Photo cropped to a circle, with a frame", "The photo is cut to the circle with a mask (Crop on or off).", "Outline thick lines ON: the 4 pt frame becomes a ring.");
+  label(x, y, "26. Photo cropped to a circle, with a frame", "The photo is cut to the circle with a mask (Crop on or off).", "Outline thick lines ON: the 4 pt frame becomes a ring.");
   c += `q ${circle(x + 60, y + 42, 40)}W n 135 0 0 90 ${x} ${y - 3} cm /Im1 Do Q
 `;
   c += `4 w ${RED} RG ${circle(x + 60, y + 42, 40)}S 0 G 1 w
 `; }
 
 { const [x, y] = box(2);
-  label(x, y, "26. Photo cropped to a ring and a star", "Cropping shapes with a hole and with points. The whole photo is", "kept, with a mask that shows only the cropped part.");
+  label(x, y, "27. Photo cropped to a ring and a star", "Cropping shapes with a hole and with points. The whole photo is", "kept, with a mask that shows only the cropped part.");
   c += `q ${circle(x + 50, y + 42, 40)}${circle(x + 50, y + 42, 18)}W* n 135 0 0 90 ${x - 17} ${y - 3} cm /Im1 Do Q
 `;
   const star = Array.from({ length: 10 }, (_, i) => {
@@ -309,7 +316,7 @@ header(40, "Page 4: cropping, true size and PDF features", "Compare Crop hidden 
 `; }
 
 { const [x, y] = box(3);
-  label(x, y, "27. Hidden PDF layer", "A circle, and a red cross on a PDF layer that is hidden when the", "file opens. The cross is left out, as a PDF viewer does.");
+  label(x, y, "28. Hidden PDF layer", "A circle, and a red cross on a PDF layer that is hidden when the", "file opens. The cross is left out, as a PDF viewer does.");
   c += `1 w ${circle(x + 60, y + 45, 35)}S
 `;
   c += `/OC /OC1 BDC 3 w ${RED} RG ${x + 140} ${y + 10} m ${x + 220} ${y + 80} l ${x + 140} ${y + 80} m ${x + 220} ${y + 10} l S 0 G 1 w EMC
@@ -317,7 +324,7 @@ header(40, "Page 4: cropping, true size and PDF features", "Compare Crop hidden 
 
 // True size: a 100 x 50 mm rectangle and a 100 mm ruler in millimetres, in thin (cut) lines.
 { const [x] = box(4), MM = 72 / 25.4, rx = x, ry = 285, ruler = 262;
-  label(x, 340, "28. True size", "Measure in your software: the rectangle is exactly 100 x 50 mm and", "the ruler 100 mm long, with a tick every millimetre.");
+  label(x, 340, "29. True size", "Measure in your software: the rectangle is exactly 100 x 50 mm and", "the ruler 100 mm long, with a tick every millimetre.");
   c += `0.5 w 0 G ${rx} ${ry} ${100 * MM} ${50 * MM} re S
 `;
   c += `0 g BT /F2 16 Tf ${rx + 100} ${ry + 75} Td (100 x 50 mm) Tj ET
@@ -335,14 +342,14 @@ header(40, "Page 4: cropping, true size and PDF features", "Compare Crop hidden 
 // Content outside the page: runs off the bottom of the page, into the next page's top margin when
 // not cut (page 5 keeps its header on the right).
 { const [x, y] = box(8);
-  label(x, y, "29. Artwork running off the page", "A blue L that runs off the bottom of the page. Crop ON: it ends at", "the page edge. OFF: it comes in whole, into page 5's top margin.");
+  label(x, y, "30. Artwork running off the page", "A blue L that runs off the bottom of the page. Crop ON: it ends at", "the page edge. OFF: it comes in whole, into page 5's top margin.");
   c += `${BLUE} RG 3 w ${x + 20} ${y + 80} m ${x + 20} -60 l ${x + 200} -60 l S 0 G 1 w
 `; }
 
 // Reviewer's comments: a keyring design (page content), with a red box around it and a note, added
 // as PDF annotations (each with its own appearance, as PDF tools write them).
 const [ax, ay] = box(9);
-{ label(ax, ay, "30. Reviewer's comments (PDF annotations)", "The red box and the note were added with a PDF reader's comment tools.", "They sit on top of the page, not in it, and come in like page content.");
+{ label(ax, ay, "31. Reviewer's comments (PDF annotations)", "The red box and the note were added with a PDF reader's comment tools.", "They sit on top of the page, not in it, and come in like page content.");
   c += `0.5 w 0 G ${ax + 20} ${ay + 15} 100 50 re S ${circle(ax + 35, ay + 40, 6)}S
 `;
   c += `0 g BT /F2 12 Tf ${ax + 50} ${ay + 35} Td (KEYRING) Tj ET 1 w
