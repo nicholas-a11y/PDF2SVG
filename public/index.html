@@ -17,16 +17,17 @@
   :root {
     --bg: #f6f6f4; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66;
     --line: #d9d9d4; --accent: #c2410c; --ok: #15803d; --warn: #a16207; --err: #b91c1c;
+    --drop-line: var(--accent);
   }
   :root { color-scheme: light dark; }
   :root[data-theme=light] { color-scheme: light; }
   :root[data-theme=dark] { color-scheme: dark; }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme=light]) { --bg: #161615; --panel: #1f1f1d; --ink: #ecece8; --muted: #9a9a94;
-            --line: #3a3a37; --accent: #fb923c; --ok: #4ade80; --warn: #facc15; --err: #f87171; }
+            --line: #3a3a37; --accent: #fb923c; --ok: #4ade80; --warn: #facc15; --err: #f87171; --drop-line: #57574f; }
   }
   :root[data-theme=dark] { --bg: #161615; --panel: #1f1f1d; --ink: #ecece8; --muted: #9a9a94;
-          --line: #3a3a37; --accent: #fb923c; --ok: #4ade80; --warn: #facc15; --err: #f87171; }
+          --line: #3a3a37; --accent: #fb923c; --ok: #4ade80; --warn: #facc15; --err: #f87171; --drop-line: #57574f; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -50,12 +51,12 @@
          color: var(--ink); text-decoration: none; font-size: 14px; }
   .oss:hover { border-color: var(--accent); }
   .oss svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
-  #drop { border: 2px dashed var(--line); border-radius: 12px; background: var(--panel);
+  #drop { border: 4px dashed var(--drop-line); border-radius: 12px; background: var(--panel);
           padding: 48px 20px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
   #drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--panel)); }
   #drop.busy { opacity: .6; pointer-events: none; }
-  #drop strong { display: block; font-size: 18px; margin-bottom: 4px; }
-  #drop span { color: var(--muted); }
+  #drop strong { display: block; font-size: 36px; margin-bottom: 8px; }
+  #drop span { color: var(--muted); font-size: 32px; }
   .opts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 2px 0; color: var(--muted); font-size: 14px; }
   .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
   .opts label[hidden], .opts[hidden] { display: none; }
@@ -152,7 +153,7 @@
     <button id="theme" type="button"></button>
   </div>
   <h1 id="title" data-i18n="app.title"></h1>
-  <p class="sub"><span id="intro"><span data-i18n="intro.lede"></span> </span><span data-i18n="intro.local"></span><br>
+  <p class="sub"><span id="intro"><span data-i18n="intro.lede"></span> </span><span id="local" data-i18n="intro.local"></span><br>
     <a href="https://github.com/nicholas-a11y/PDF2SVG#readme" target="_blank" rel="noopener" data-i18n="intro.howItWorks"></a> ·
     <a id="demoLink" href="demo/features.pdf" download data-i18n="intro.demo"></a></p>
 
@@ -314,6 +315,7 @@ if (IN_LIGHTBURN) {
   // Inside LightBurn it is a PDF importer: the result goes straight into the project.
   $("title").dataset.i18n = "app.titleLightBurn";
   $("intro").remove();
+  $("local").dataset.i18n = "intro.localLightBurn";
   // The options panel laid out for LightBurn takes over the same checkboxes, so their ids, state
   // and listeners carry over.
   for (const slot of document.querySelectorAll("#lbOpts [data-opt]")) slot.replaceWith($(slot.dataset.opt));

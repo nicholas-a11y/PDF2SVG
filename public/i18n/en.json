@@ -4,6 +4,7 @@
   "app.description": "Turn a PDF into an SVG for laser software, at true size in millimetres. Keeps text, photos and colour fades. Runs in your browser; your file isn't uploaded.",
   "intro.lede": "Turn a PDF into an SVG for laser software, at true size.",
   "intro.local": "Runs here; your file isn't uploaded.",
+  "intro.localLightBurn": "Runs locally here inside LightBurn; your files remain private.",
   "intro.howItWorks": "How it works",
   "intro.demo": "Demo PDF",
   "theme.toDark": "Switch to the dark style",
