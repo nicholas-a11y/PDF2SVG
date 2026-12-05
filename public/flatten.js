@@ -10,14 +10,14 @@ const EPS = 1e-6;
 
 // Options beyond clip and dashes:
 //   outlineStrokes: lines at least this wide (in mm on the page) become filled shapes of their
-//     outline; 0 = off. Uses paperjs-offset (global paperjsOffset).
+//     outline; 0 = off. Uses paperjs-offset, in the geometry worker.
 //   knockout: cut what's painted on top out of the filled shapes and images below it (see knockOut).
 //   imageMasks: give every clipped image one clip of its own (its mask), even with clip off, which
 //     otherwise leaves clips where MuPDF puts them. A mask hides part of a photo without changing it.
 //   wantEdits: return { svg, edits } instead of the SVG, edits being what knockout changed (see
 //     applyEdits, which carries them over to the same drawing with editable text).
-//   onProgress(done, total, stage): how far it has got; stage is "paths" (clips, dashes, thick
-//     lines), "reading" (knockout reading the drawing) or "knockout" (shapes being cut).
+//   onProgress(done, total, stage): how far it has got; stage is "reading-paths" or "paths" (clips,
+//     dashes, thick lines: reading, then cutting), "reading" or "knockout" (the same for knockout).
 // Async: knockout runs in workers. edits.failed counts shapes knockout had to leave whole.
 export async function bakeGeometry(svgText, { clip = true, dashes = true, outlineStrokes = 0, knockout = false, imageMasks = false, wantEdits = false, onProgress } = {}) {
   if (!clip && !dashes && !outlineStrokes && !knockout && !imageMasks) return wantEdits ? { svg: svgText, edits: new Map() } : svgText;
@@ -74,51 +74,58 @@ export async function bakeGeometry(svgText, { clip = true, dashes = true, outlin
       return out;
     };
 
-    const paths = [...svg.querySelectorAll("path")], pause = pauser(onProgress, "paths");
-    for (const [n, el] of paths.entries()) {
-      await pause(n, paths.length);
+    // Every path is read first and changed afterwards, all at once: reading a style after a change
+    // makes the browser work out the styles again, which made this pass five times slower in
+    // LightBurn's browser. Paths with something to do (dashes, a clip, a thick line) go to the
+    // geometry workers; the rest (most letters drawn as shapes) are left alone.
+    const svgInv = svg.getCTM().inverse(), regionIds = new Map(), regionData = [];
+    const regionId = (r) => {
+      if (!regionIds.has(r)) { regionIds.set(r, regionData.length); regionData.push({ d: r.pathData, evenodd: r.fillRule === "evenodd" }); }
+      return regionIds.get(r);
+    };
+    const paths = [...svg.querySelectorAll("path")], pathTasks = [], looks = [], pause = pauser(onProgress, "reading-paths");
+    for (const [i, el] of paths.entries()) {
+      await pause(i, paths.length);
       if (el.closest(skip)) continue;
       const style = getComputedStyle(el);
       const filled = style.fill !== "none";
       const dashArr = style.strokeDasharray && style.strokeDasharray !== "none"
         ? style.strokeDasharray.split(/[\s,]+/).map(parseFloat).filter((v) => v >= 0) : null;
-
-      let item = new P.CompoundPath({ pathData: el.getAttribute("d") || "", insert: false });
-      item.fillRule = style.fillRule === "evenodd" ? "evenodd" : "nonzero";
-      let changed = false;
-
-      if (dashes && dashArr && dashArr.length && !filled && dashArr.some((v) => v > 0)) {
-        item = dashify(P, item, dashArr, parseFloat(style.strokeDashoffset) || 0);
+      const dash = dashes && dashArr?.length && !filled && dashArr.some((v) => v > 0)
+        ? { arr: dashArr, offset: parseFloat(style.strokeDashoffset) || 0 } : null;
+      const regions = clip ? clipRegions(el) : [];
+      // A line at least outlineStrokes mm wide on the page becomes the outline of its stroke
+      // (thinner lines are usually cut lines, and stay lines).
+      let outline = null;
+      if (outlineStrokes && style.stroke !== "none") {
+        const width = parseFloat(style.strokeWidth) || 0;
+        const m = svgInv.multiply(el.getCTM()); // own coordinates -> viewBox (points)
+        if (width * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) * PT_TO_MM >= outlineStrokes)
+          outline = { width, linecap: style.strokeLinecap, linejoin: style.strokeLinejoin, limit: parseFloat(style.strokeMiterlimit) || 4 };
+      }
+      if (!dash && !regions.length && !outline) continue;
+      const ctm = regions.length ? el.getCTM() : null;
+      pathTasks.push({ i, d: el.getAttribute("d") || "", evenodd: style.fillRule === "evenodd", filled, dash, outline,
+        ctm: ctm && [ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f], regions: regions.map(regionId) });
+      if (outline) looks[i] = { fill: style.fill, stroke: style.stroke, strokeOpacity: style.strokeOpacity };
+    }
+    const done = await runInWorkers("paths", pathTasks, (chunk) => {
+      const regions = {};
+      for (const t of chunk) for (const id of t.regions) regions[id] = regionData[id];
+      return { regions };
+    }, onProgress, 200);
+    for (const { i } of pathTasks) {
+      const el = paths[i], r = done.get(i);
+      if (r.failed) { console.warn("couldn't cut a path to its clip or dashes, left as it was:", r.failed); continue; }
+      if (r.remove) { el.remove(); continue; }
+      if (r.dashed) {
         el.removeAttribute("stroke-dasharray");
         el.removeAttribute("stroke-dashoffset");
         el.style.removeProperty("stroke-dasharray");
-        changed = true;
       }
-
-      if (clip) {
-        const regions = clipRegions(el);
-        if (regions.length) {
-          const ctm = toPaper(el.getCTM());
-          item.transform(ctm);
-          let gone = false;
-          for (const r of regions) {
-            if (!item.bounds.intersects(r.bounds)) { gone = true; break; }
-            if (isRect(r) && r.bounds.expand(0.02).contains(item.bounds)) continue;
-            item = filled ? item.intersect(r, { insert: false }) : clipOpen(P, item, r);
-            changed = true;
-            if (isEmpty(item)) { gone = true; break; }
-          }
-          if (gone) { el.remove(); continue; }
-          item.transform(ctm.inverted());
-        }
-      }
-
-      if (changed) {
-        if (isEmpty(item)) { el.remove(); continue; }
-        el.setAttribute("d", item.pathData);
-      }
-
-      if (outlineStrokes && style.stroke !== "none") outlineStroke(P, svg, el, style, item, outlineStrokes);
+      if (r.d) el.setAttribute("d", r.d);
+      if (r.warn) console.warn(r.warn);
+      if (r.outline) applyOutline(el, looks[i], r.outline);
     }
 
     if (clip || imageMasks) {
@@ -205,59 +212,16 @@ function setImageClip(svg, img, d) {
   cp.firstElementChild.setAttribute("d", d);
 }
 
-// A stroked path becomes the filled outline of its stroke, when the line is at least minMm wide on
-// the page (thinner lines are usually cut lines, and stay lines). A path that is also filled keeps
-// its fill and gets the outline as a new path just above it. item: the path's geometry, in its own
-// coordinates.
-function outlineStroke(P, svg, el, style, item, minMm) {
-  const width = parseFloat(style.strokeWidth) || 0;
-  const m = svg.getCTM().inverse().multiply(el.getCTM()); // own coordinates -> viewBox (points)
-  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
-  if (!(width * scale * PT_TO_MM >= minMm) || isEmpty(item)) return;
-  const cap = style.strokeLinecap === "round" ? "round" : "butt";
-  const join = { round: "round", bevel: "bevel" }[style.strokeLinejoin] || "miter";
-  // paperjs-offset has no square caps: extend each open end by half the width, then cut it square.
-  let src = item;
-  if (style.strokeLinecap === "square") {
-    src = item.clone({ insert: false });
-    for (const p of src.children || [src]) {
-      if (p.closed || p.segments.length < 2) continue;
-      const a = p.getTangentAt(0), b = p.getTangentAt(p.length);
-      if (a) p.insert(0, p.firstSegment.point.subtract(a.normalize(width / 2)));
-      if (b) p.add(p.lastSegment.point.add(b.normalize(width / 2)));
-    }
-  }
-  // Each subpath (each dash) is outlined on its own and checked: paperjs-offset sometimes returns
-  // nonsense for short pieces of a curve (an 8 pt dash outlined 36 pt long). A result that leaves the
-  // line's reach or has far from length x width of area is redone on the piece flattened into short
-  // straight segments (within 5% of the width), which it outlines reliably.
-  const limit = parseFloat(style.strokeMiterlimit) || 4, opts = { join, cap, limit, insert: false };
-  const offset = (p) => { try { return window.paperjsOffset.offsetStroke(p, width / 2, opts); } catch { return null; } };
-  const plausible = (o, p) => {
-    if (!o || isEmpty(o)) return false;
-    const expect = p.length * width, a = Math.abs(area(o));
-    return p.bounds.expand(width * (Math.max(limit, 1) + 1)).contains(o.bounds)
-      && a <= expect * 1.5 + 4 * width * width * limit && a >= expect * 0.25;
-  };
-  let outline = null;
-  for (const piece of src.children ? [...src.children] : [src]) {
-    if (piece.length < EPS) continue;
-    let o = offset(piece);
-    if (!plausible(o, piece)) {
-      const flat = piece.clone({ insert: false });
-      flat.flatten(Math.max(width * 0.05, EPS));
-      o = offset(flat);
-      if (!plausible(o, flat)) { console.warn("couldn't outline a line, kept as a line"); return; }
-    }
-    outline = outline ? outline.unite(o, { insert: false }) : o;
-  }
-  if (!outline || isEmpty(outline)) return;
-  const target = style.fill !== "none" ? el.parentNode.insertBefore(el.cloneNode(false), el.nextSibling) : el;
+// A thick line becomes the filled outline of its stroke (d, from the geometry worker). A path that
+// is also filled keeps its fill and gets the outline as a new path just above it. look: the path's
+// fill, stroke and stroke-opacity as read before any change.
+function applyOutline(el, look, d) {
+  const target = look.fill !== "none" ? el.parentNode.insertBefore(el.cloneNode(false), el.nextSibling) : el;
   if (target !== el) el.setAttribute("stroke", "none");
-  target.setAttribute("d", outline.pathData);
-  target.setAttribute("fill", style.stroke);
+  target.setAttribute("d", d);
+  target.setAttribute("fill", look.stroke);
   target.setAttribute("fill-rule", "nonzero");
-  if (style.strokeOpacity !== "1") target.setAttribute("fill-opacity", style.strokeOpacity);
+  if (look.strokeOpacity !== "1") target.setAttribute("fill-opacity", look.strokeOpacity);
   else target.removeAttribute("fill-opacity");
   target.setAttribute("stroke", "none");
   for (const a of ["stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-opacity", "stroke-dasharray", "stroke-dashoffset"])
@@ -269,8 +233,8 @@ function outlineStroke(P, svg, el, style, item, minMm) {
 // and filled: shapes, text drawn as shapes, images. Lines (strokes) don't cut, as their width isn't
 // kept. Returns the edits by drawable number: { d } new geometry, { clip } an image's new clip
 // (both in the element's own coordinates), or { remove: true }; edits.failed counts the shapes
-// left whole because cutting them failed or took longer than KNOCKOUT_TASK_MS.
-// The cutting itself runs in workers (knockout-worker.js), several at once: each shape's cut only
+// left whole because cutting them failed or took longer than TASK_MS.
+// The cutting itself runs in the geometry workers, several at once: each shape's cut only
 // uses the shapes above it as the PDF drew them, so the shapes don't depend on each other.
 async function knockOut(P, svg, toPaper, skip, onProgress) {
   const items = [];
@@ -334,7 +298,11 @@ async function knockOut(P, svg, toPaper, skip, onProgress) {
   }
   if (!tasks.length) return edits;
   const shapes = items.map((it) => ({ d: it.geom.pathData, evenodd: it.geom.fillRule === "evenodd" }));
-  const results = await runInWorkers(shapes, tasks, onProgress);
+  const results = await runInWorkers("knockout", tasks, (chunk) => {
+    const used = {};
+    for (const t of chunk) for (const j of [t.i, ...t.cutters]) used[j] = shapes[j];
+    return { shapes: used };
+  }, onProgress, 20);
   for (const { i } of tasks) {
     const t = items[i], r = results.get(i);
     if (!r || r.same) continue;
@@ -369,41 +337,72 @@ function pauser(onProgress, stage) {
   };
 }
 
-// Runs knockout tasks in a few workers at once and resolves to Map(i -> answer). A task that takes
-// longer than KNOCKOUT_TASK_MS (Paper.js can loop forever on some overlapping edges) is given up:
-// its worker is stopped, the shape is left whole ({ failed }), and a new worker takes the rest.
-const KNOCKOUT_TASK_MS = 20000, WORKER_URL = new URL("./knockout-worker.js", import.meta.url);
-function runInWorkers(shapes, tasks, onProgress) {
+// Runs tasks ({ i, ... }) in the geometry workers (geometry-worker.js), a few at once, and resolves to
+// Map(i -> answer). Tasks go chunkSize at a time; pack(chunk) adds what the chunk's tasks share (clip
+// regions, shapes). Each task is answered as soon as it's done, so a task that takes longer than
+// TASK_MS (Paper.js can loop forever on some overlapping edges) is known: its worker is stopped, the
+// task gets { failed }, and a new worker takes the rest of its chunk.
+const TASK_MS = 20000, WORKER_URL = new URL("./geometry-worker.js", import.meta.url);
+// One small pool of workers for every pass, kept between passes and stopped after IDLE_MS without
+// work. Each worker costs a lot of memory in LightBurn's browser (about 450 MB with Paper.js loaded),
+// and the page dies at about 4 GB: 8 workers for one pass and 8 new ones for the next crashed it.
+const POOL_SIZE = Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 4)), IDLE_MS = 10000;
+const idle = [];
+let idleTimer = 0, runs = 0;
+const takeWorker = () => { clearTimeout(idleTimer); return idle.pop() ?? new Worker(WORKER_URL); };
+const giveBack = (w) => {
+  w.onmessage = w.onerror = null;
+  idle.push(w);
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => { for (const x of idle.splice(0)) x.terminate(); }, IDLE_MS);
+};
+function runInWorkers(kind, tasks, pack, onProgress, chunkSize) {
   return new Promise((resolve) => {
     const results = new Map(), queue = [...tasks];
-    // A few tasks each, so a small job doesn't start more workers than it needs.
-    const n = Math.max(1, Math.min(Math.ceil(tasks.length / 8), (navigator.hardwareConcurrency || 2) - 1, 8));
-    let running = 0;
+    if (!tasks.length) { resolve(results); return; }
+    // Two chunks each at least, so a small job doesn't start more workers than it needs.
+    const n = Math.max(1, Math.min(Math.ceil(tasks.length / chunkSize / 2), POOL_SIZE));
+    const run = ++runs; // tells a reused worker that clip regions from an earlier run don't apply
+    let shown = 0;
     const finish = (i, r) => {
+      if (results.has(i)) return;
       results.set(i, r);
-      onProgress?.(results.size, tasks.length, "knockout");
+      // At most every 100 ms: one update per answer kept the page busy.
+      if (onProgress && (performance.now() - shown > 100 || results.size === tasks.length)) {
+        shown = performance.now();
+        onProgress(results.size, tasks.length, kind);
+      }
       if (results.size === tasks.length) resolve(results);
     };
     const start = () => {
-      const w = new Worker(WORKER_URL);
-      running++;
-      let task = null, timer = 0;
-      const next = () => {
-        task = queue.shift();
-        if (!task) { w.terminate(); running--; return; }
-        timer = setTimeout(() => {
-          w.terminate(); running--;
-          finish(task.i, { failed: `took longer than ${KNOCKOUT_TASK_MS / 1000} s` });
-          if (queue.length) start();
-        }, KNOCKOUT_TASK_MS);
-        w.postMessage({ ...task, shapes: Object.fromEntries([task.i, ...task.cutters].map((j) => [j, shapes[j]])) });
+      const w = takeWorker();
+      let chunk = [], left = 0, timer = 0;
+      const unanswered = () => chunk.filter((t) => !results.has(t.i));
+      const arm = () => { clearTimeout(timer); timer = setTimeout(stuck, TASK_MS); };
+      const stuck = () => {
+        w.terminate();
+        const [hung, ...rest] = unanswered(); // answered in order: the first one left is the one running
+        queue.unshift(...rest);
+        if (hung) finish(hung.i, { failed: `took longer than ${TASK_MS / 1000} s` });
+        if (queue.length) start();
       };
-      w.onmessage = ({ data }) => { clearTimeout(timer); finish(data.i, data); next(); };
+      const next = () => {
+        chunk = queue.splice(0, chunkSize);
+        left = chunk.length;
+        if (!left) { clearTimeout(timer); giveBack(w); return; }
+        arm();
+        w.postMessage({ kind, run, tasks: chunk, ...pack(chunk) });
+      };
+      w.onmessage = ({ data }) => {
+        finish(data.i, data);
+        if (--left === 0) next(); else arm();
+      };
+      // The worker itself failed (it couldn't load, or ran out of memory): give up on what's left.
       w.onerror = (e) => {
         e.preventDefault?.();
-        clearTimeout(timer); w.terminate(); running--;
-        if (task) finish(task.i, { failed: e.message || "worker error" });
-        if (queue.length) start();
+        clearTimeout(timer); w.terminate();
+        const why = e.message || "worker error";
+        for (const t of [...unanswered(), ...queue.splice(0)]) finish(t.i, { failed: why });
       };
       next();
     };
@@ -451,63 +450,6 @@ export function countDrawables(svgText, skip = "clipPath, defs, mask, pattern, s
 // Cut stroked (unfilled) paths to a region. Paper.js throws on some subpaths that only touch the
 // region's edge (e.g. a grid line tangent to a circular clip); when it does, clip each subpath on
 // its own, and keep a subpath that still fails only if it lies entirely inside the region.
-function clipOpen(P, item, region) {
-  try { return keepInside(P, item.intersect(region, { trace: false, insert: false }), region); } catch { /* fall back below */ }
-  const pieces = [];
-  for (const sub of item.children ? [...item.children] : [item]) {
-    try {
-      const res = keepInside(P, sub.intersect(region, { trace: false, insert: false }), region);
-      if (res) pieces.push(...res.children);
-    } catch {
-      const L = sub.length;
-      const inside = [...Array(17)].every((_, i) => region.contains(sub.getPointAt((L * i) / 16)));
-      if (L > EPS && inside) pieces.push(sub);
-    }
-  }
-  return new P.CompoundPath({ children: pieces.map((p) => p.clone({ insert: false })), insert: false });
-}
-
-function keepInside(P, item, region) {
-  if (!item) return item;
-  // Test three points, not just the middle: a line that only touches the region (tangent) has its
-  // middle exactly on the edge, which counts as inside.
-  const pieces = (item.children ? [...item.children] : [item]).filter((p) => {
-    const L = p.length;
-    return L < EPS || [0.25, 0.5, 0.75].every((f) => region.contains(p.getPointAt(L * f)));
-  });
-  return new P.CompoundPath({ children: pieces.map((p) => p.clone({ insert: false })), insert: false });
-}
-
 function isEmpty(item) {
   return !item || (item.children ? item.children.every((c) => !c.segments.length) : !item.segments.length);
-}
-
-// Split each subpath into the "on" intervals of the dash pattern.
-function dashify(P, item, arr, offset) {
-  if (arr.length % 2) arr = arr.concat(arr);
-  const total = arr.reduce((a, b) => a + b, 0);
-  const pieces = [];
-  const paths = item.children ? item.children : [item];
-  for (const src of paths) {
-    const path = src.clone({ insert: false });
-    if (path.closed) { // open it at its start so the closing edge is part of the length
-      path.add(new P.Segment(path.firstSegment.point, path.firstSegment.handleIn, null));
-      path.closed = false;
-    }
-    const L = path.length;
-    if (L < EPS) continue;
-    let pos = -(((offset % total) + total) % total);
-    for (let i = 0; pos < L; i++) {
-      const len = arr[i % arr.length];
-      const a = Math.max(pos, 0), b = Math.min(pos + len, L);
-      if (i % 2 === 0 && b - a > EPS) {
-        const piece = path.clone({ insert: false });
-        if (b < L - EPS) piece.splitAt(b)?.remove();
-        const dash = a > EPS ? piece.splitAt(a) : piece;
-        if (dash) pieces.push(dash);
-      }
-      pos += len;
-    }
-  }
-  return new P.CompoundPath({ children: pieces, insert: false });
 }

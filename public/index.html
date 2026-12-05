@@ -6,7 +6,6 @@
 <title>PDF to SVG</title>
 <meta name="description" content="Turn a PDF into an SVG for laser software, at true size in millimetres. Keeps text, photos and colour fades. Runs in your browser; your file isn't uploaded.">
 <script src="vendor/paper-core-0.12.18.min.js" defer></script>
-<script src="vendor/paperjs-offset-2.2.2.min.js" defer></script>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
@@ -797,7 +796,7 @@ async function convertFile(file, auto) {
       await new Promise((r) => setTimeout(r));
       const opts = { clip, dashes, outlineStrokes, imageMasks: true };
       let failed = 0;
-      const STAGES = { paths: "cutting clipped and dashed lines", reading: "reading shapes to cut covered areas", knockout: "cutting covered areas out of fills" };
+      const STAGES = { "reading-paths": "reading lines and clips", paths: "cutting clipped and dashed lines", reading: "reading shapes to cut covered areas", knockout: "cutting covered areas out of fills" };
       const cutting = (done, total, stage) => {
         setStatus(`Converting ${file.name}: ${STAGES[stage]}, ${done} of ${total} shapes…`);
         setProgress(done / total);
