@@ -257,6 +257,7 @@ if (!process.argv.slice(2).length) {
   const strs = (name) => [...lb(name).matchAll(/<Shape Type="Text"[^>]* Str="([^"]*)"/g)].map((m) => m[1]);
   await toLbrn2("features-reflow-on", { wantText: true });
   if (!strs("features-reflow-on").includes("SPACED OUT")) throw new Error("Reflow ON: the project should have SPACED OUT as one Text");
+  if (!strs("features-reflow-on").includes("Turned 20")) throw new Error("Reflow ON: the turned line should be one Text, not pieces split by rounding in its baseline");
   const exact = await rebuilt(() => page.click("#optReflow"));
   const kept = tspan(exact, /^SPACED OUT$/);
   if (kept.length !== 1 || kept[0].xs !== 10) throw new Error(`Reflow OFF: "SPACED OUT" should keep 10 x positions: ${JSON.stringify(kept)}`);
@@ -265,7 +266,7 @@ if (!process.argv.slice(2).length) {
   if (offStrs.includes("SPACED OUT") || !["S", "P", "A", "C", "E", "D", "O", "U", "T"].every((ch) => offStrs.includes(ch)))
     throw new Error("Reflow OFF: the project should have the heading as one Text per letter");
   await rebuilt(() => page.click("#optReflow"));
-  console.log("reflow: ON gives the letter-spaced heading one x and keeps the columns apart; OFF keeps every letter's x, in the SVG and the project");
+  console.log("reflow: ON gives the letter-spaced heading one x, joins the turned line, keeps the columns apart; OFF keeps every letter's x, in the SVG and the project");
 }
 
 // Languages: ?lang= picks one; the page, the status and a result come in it, no key shows instead

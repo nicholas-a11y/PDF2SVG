@@ -533,6 +533,7 @@ function expandUses(svg) {
 function flowText(svg) {
   return svg.replace(/<text\b([^>]*)>([\s\S]*?)<\/text>/g, (whole, textAttrs, body) => {
     const em = parseFloat(/\sfont-size="([\d.]+)"/.exec(textAttrs)?.[1]) || 0;
+    if (em) body = joinBaselines(body, em);
     body = body.replace(/<tspan\b([^>]*?)\sx="([^"]*)"([^>]*)>([^<]*)<\/tspan>/g, (t, pre, xs, post, content) => {
       const x = xs.trim().split(/[\s,]+/).map(Number);
       const chars = content.match(/&[^;]+;|[\s\S]/gu) || [];
@@ -546,6 +547,41 @@ function flowText(svg) {
     });
     return `<text${textAttrs}>${body}</text>`;
   });
+}
+
+// MuPDF starts a new <tspan> whenever y changes, and in turned text rounding makes y differ by
+// a few millionths between letters of one line. Join neighbouring tspans with the same style whose
+// baselines agree to within 1% of the font size, so the line flows as one run. Every letter keeps
+// its x; flowText then decides where the real gaps are.
+function joinBaselines(body, em) {
+  const spans = [...body.matchAll(/<tspan\b([^>]*)>([^<]*)<\/tspan>/g)];
+  if (spans.length < 2) return body;
+  const parse = (m) => {
+    const y = /\sy="([^"]*)"/.exec(m[1]), x = /\sx="([^"]*)"/.exec(m[1]);
+    const ys = y?.[1].trim().split(/[\s,]+/) ?? [];
+    return { m, y: Number(ys[0]), oneY: ys.length === 1, x: x?.[1].trim() ?? "",
+      style: m[1].replace(/\s[xy]="[^"]*"/g, ""), text: m[2] };
+  };
+  let out = "", last = 0, run = null;
+  const flush = () => {
+    if (!run) return;
+    out += body.slice(last, run.start)
+      + (run.parts.length === 1 ? run.parts[0].m[0]
+        : `<tspan${run.parts[0].m[1].replace(/\sx="[^"]*"/, ` x="${run.parts.map((p) => p.x).join(" ")}"`)}>${run.parts.map((p) => p.text).join("")}</tspan>`);
+    last = run.end;
+    run = null;
+  };
+  for (const m of spans) {
+    const p = parse(m);
+    const prev = run?.parts.at(-1);
+    const joins = prev && p.oneY && prev.oneY && p.x && prev.x && p.style === prev.style
+      && Math.abs(p.y - prev.y) < em / 100 && body.slice(run.end, m.index).trim() === "";
+    if (joins) { run.parts.push(p); run.end = m.index + m[0].length; continue; }
+    flush();
+    run = { start: m.index, end: m.index + m[0].length, parts: [p] };
+  }
+  flush();
+  return out + body.slice(last);
 }
 
 // For the standard PDF fonts (Helvetica, Times, Courier) that aren't embedded, MuPDF uses its own
