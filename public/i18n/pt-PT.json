@@ -94,6 +94,7 @@
     "status.autoStoppedImport": "\"{option}\" foi desativado: leia os avisos abaixo e depois importe o resultado.",
     "status.autoStoppedDownload": "\"{option}\" foi desativado: leia os avisos abaixo e depois transfira o resultado.",
     "status.failed": "A conversão falhou: {error}",
+    "status.reset": "Repor",
     "card.pagesStacked": {
       "one": "{n} página",
       "other": "{n} páginas, uma abaixo da outra"
@@ -113,6 +114,9 @@
     "card.downloadAs": "Transferir como {type}",
     "card.imported": "Importado ✓",
     "card.downloaded": "Transferido ✓",
+    "card.save": "Guardar SVG…",
+    "card.saved": "Guardado ✓",
+    "card.saveFailed": "Não foi possível guardar o SVG: {error}",
     "card.projectFailed": "Não foi possível criar o ficheiro do projeto: {error}",
     "warn.fonts": {
       "one": "Tipo de letra não instalado neste computador: {fonts}. O texto nele entrará com um tipo de letra predefinido.",
@@ -248,6 +252,7 @@
     "status.autoStoppedImport": "\"{option}\" was switched off: read the warnings below, then import the result.",
     "status.autoStoppedDownload": "\"{option}\" was switched off: read the warnings below, then download the result.",
     "status.failed": "Conversion failed: {error}",
+    "status.reset": "Reset",
     "card.pagesStacked": {
       "one": "{n} page",
       "other": "{n} pages stacked"
@@ -267,6 +272,9 @@
     "card.downloadAs": "Download as {type}",
     "card.imported": "Imported ✓",
     "card.downloaded": "Downloaded ✓",
+    "card.save": "Save SVG…",
+    "card.saved": "Saved ✓",
+    "card.saveFailed": "Couldn't save the SVG: {error}",
     "card.projectFailed": "Couldn't make the project file: {error}",
     "warn.fonts": {
       "one": "Font not installed on this computer: {fonts}. Text in it will come in with a default font instead.",

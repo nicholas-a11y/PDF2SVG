@@ -90,6 +90,7 @@
   "status.autoStoppedImport": "\"{option}\" was switched off: read the warnings below, then import the result.",
   "status.autoStoppedDownload": "\"{option}\" was switched off: read the warnings below, then download the result.",
   "status.failed": "Conversion failed: {error}",
+  "status.reset": "Reset",
 
   "card.pagesStacked": { "one": "{n} page", "other": "{n} pages stacked" },
   "card.size": "{w} × {h} mm",
@@ -101,6 +102,9 @@
   "card.downloadAs": "Download as {type}",
   "card.imported": "Imported ✓",
   "card.downloaded": "Downloaded ✓",
+  "card.save": "Save SVG…",
+  "card.saved": "Saved ✓",
+  "card.saveFailed": "Couldn't save the SVG: {error}",
   "card.projectFailed": "Couldn't make the project file: {error}",
 
   "warn.fonts": { "one": "Font not installed on this computer: {fonts}. Text in it will come in with a default font instead.", "other": "Fonts not installed on this computer: {fonts}. Text in them will come in with a default font instead." },

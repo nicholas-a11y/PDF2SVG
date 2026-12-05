@@ -79,7 +79,7 @@
   #status .pg img { width: 100%; aspect-ratio: 1 / 1.414; object-fit: contain; background: #fff; }
   #status .pg[aria-pressed=true] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
   #status .pg[aria-pressed=true] span::before { content: "✓ "; }
-  #status .pages .btn:disabled { opacity: .5; cursor: default; }
+  #status .btn:disabled { opacity: .5; cursor: default; }
   #results { display: grid; gap: 12px; margin-top: 12px; }
   .card { display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center;
           background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
@@ -95,12 +95,14 @@
   .card .note { color: var(--muted); font-size: 14px; margin: 4px 0; }
   .card a { color: var(--accent); font-size: 14px; }
   .card.has-btn { grid-template-columns: 120px 1fr auto; }
-  .card .act { text-align: center; }
-  .card .btn, #status .pages .btn { background: #c2410c; color: #fff; border: 0; border-radius: 8px; padding: 11px 20px;
+  .card .act { display: grid; gap: 8px; text-align: center; }
+  .card .act .done { margin-top: -4px; }
+  #status > button.btn { padding: 4px 14px; font-size: 14px; margin-left: 10px; vertical-align: baseline; }
+  .card .btn, #status .btn { background: #c2410c; color: #fff; border: 0; border-radius: 8px; padding: 11px 20px;
                font: 600 16px system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; white-space: nowrap; }
-  .card .btn:hover, #status .pages .btn:hover { background: #9a3412; }
-  .card .btn.sec, #status .pages .btn.sec { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
-  .card .btn.sec:hover, #status .pages .btn.sec:hover { border-color: var(--accent); }
+  .card .btn:hover, #status .btn:hover { background: #9a3412; }
+  .card .btn.sec, #status .btn.sec { background: transparent; color: var(--ink); border: 1.5px solid var(--line); }
+  .card .btn.sec:hover, #status .btn.sec:hover { border-color: var(--accent); }
   .card .done { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
   /* Options as laid out inside LightBurn: the file type first, then three columns. */
   #lbOpts { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
@@ -356,6 +358,12 @@ function setStatus(key, values = {}, isErr = false) {
   lastStatus = { key, values, isErr };
   statusEl.textContent = t(key, values);
   statusEl.className = isErr ? "err" : "";
+  // Inside LightBurn there is no reload button: Reset after a result does the same.
+  if (IN_LIGHTBURN && /^status.done/.test(key)) {
+    const reset = Object.assign(document.createElement("button"), { type: "button", className: "btn sec", textContent: t("status.reset") });
+    reset.addEventListener("click", () => location.reload());
+    statusEl.append(reset);
+  }
 }
 
 // All the page's text in the current language: the marked elements, and what the script writes.
@@ -376,7 +384,7 @@ function applyTexts() {
   syncFormatText();
   syncNotes();
   // The status again, unless it is showing the page picker.
-  if (lastStatus && !statusEl.children.length) setStatus(lastStatus.key, lastStatus.values, lastStatus.isErr);
+  if (lastStatus && !statusEl.querySelector(".pages")) setStatus(lastStatus.key, lastStatus.values, lastStatus.isErr);
   document.documentElement.classList.add("i18n-ready");
 }
 
@@ -711,7 +719,7 @@ function clearResults() {
 // Tooltips: none inside LightBurn, where the options and results explain themselves in their text.
 const tip = (text) => (IN_LIGHTBURN ? "" : text ?? "");
 
-function makeCard({ name, previewUrl, meta, button, secondary = false, done = "", onDownload, error = false, warnings = [], notes = [] }) {
+function makeCard({ name, previewUrl, meta, button, secondary = false, done = "", onDownload, onSave, error = false, warnings = [], notes = [] }) {
   const card = document.createElement("div");
   card.className = "card";
   card.innerHTML = `
@@ -738,6 +746,12 @@ function makeCard({ name, previewUrl, meta, button, secondary = false, done = ""
   card.querySelector(".dl").remove();
   if (onDownload) {
     const act = Object.assign(document.createElement("div"), { className: "act" });
+    if (onSave) {
+      const save = Object.assign(document.createElement("button"), { type: "button", className: "btn sec", textContent: t("card.save") });
+      const saved = Object.assign(document.createElement("div"), { className: "done", hidden: true, textContent: t("card.saved") });
+      save.addEventListener("click", async () => { if (await onSave()) saved.hidden = false; });
+      act.append(save, saved);
+    }
     const btn = Object.assign(document.createElement("button"), { type: "button", className: "btn dl" + (secondary ? " sec" : ""), textContent: button });
     btn.addEventListener("click", onDownload);
     act.append(btn);
@@ -808,6 +822,7 @@ async function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, 
     meta: (pages > 1 ? t("card.pagesStacked", { n: pages }) + "  ·  " : "") + `${size}  ·  ${t("card.paths", { n: pathCount })}  ·  ${kb(blob.size)}`,
     button: button(".svg"), secondary: !!project, done: auto && !project ? done : "",
     onDownload: () => download(blob, name), warnings, notes,
+    onSave: IN_LIGHTBURN && window.showSaveFilePicker ? () => saveAs(blob, name) : null,
   });
   results.prepend(card);
   if (!project) return { blob, name };
@@ -820,6 +835,21 @@ async function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, 
       onDownload: () => download(project.blob, project.name), warnings, notes,
     }));
   return project.error ? null : project;
+}
+
+// Inside LightBurn every download is imported. To keep the SVG as a file instead, ask where to save
+// it (the Windows Save As dialog). True when it was saved; false when the dialog was cancelled.
+async function saveAs(blob, name) {
+  try {
+    const file = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: "SVG", accept: { "image/svg+xml": [".svg"] } }] });
+    const out = await file.createWritable();
+    await out.write(blob);
+    await out.close();
+    return true;
+  } catch (e) {
+    if (e.name !== "AbortError") setStatus("card.saveFailed", { error: e.message }, true);
+    return false;
+  }
 }
 
 // The same drawing as a native project file: editable text keeps its style, image clips become
