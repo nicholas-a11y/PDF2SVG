@@ -103,6 +103,10 @@ Switching it changes the settings below to suit the file type. You can still cha
 - **PDFs that need a password to open** aren't supported.
 - **The first visit loads about 10 MB** (the PDF engine). After that, it's cached.
 
+## Languages
+
+The page is in English, Spanish (Spain and Latin America), German, French, Portuguese (Brazil and Portugal), Italian and Dutch. It starts in the language you chose last time, or else the best match for your browser's languages; the picker at the top changes it. The choice is also put in the address as `?lang=` (for example `?lang=fr`), so a shared link opens in the same language.
+
 ## For developers
 
 Everything runs in the browser using [MuPDF.js](https://mupdf.com/) (WASM, loaded from jsDelivr) and [Paper.js](http://paperjs.org/) for geometry. The page is hosted as static files on Cloudflare Workers.
@@ -125,9 +129,12 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | `public/index.html` | The page: drop zone, options, MuPDF conversion, text and unit fixes. |
 | `public/flatten.js` | Cuts paths against clip regions, splits dashed lines, keeps image clips (Paper.js). |
 | `public/outline-fonts.js` | Draws text in chosen fonts as outlines while other text stays text, for "Outline missing fonts" (a MuPDF device between the page and the SVG writer). |
+| `public/i18n.js` | The page's languages: picks one, fills in the marked text, plurals and numbers. Knows nothing about this app. |
+| `public/i18n/` | `en.json`, the English text (the source of truth), and one file per language with each string and the English it translates. |
 | `public/lbrn2.js` | Converts the final SVG into a LightBurn project file (.lbrn2), for "Import as LightBurn project". |
 | `public/vendor/` | Paper.js 0.12.18 and paperjs-offset 2.2.2 (both MIT) with their licences, self-hosted. |
 | `public/demo/features.pdf` | The demo PDF, served with the site: a copy of `test/features.pdf`, written by `test/make-features.mjs`. |
+| `tools/i18n.mjs`, `tools/i18n-guide.md` | Keep the translations up to date: which strings are new or changed in English, just those to translate, and taking them back in. |
 | `test/e2e.mjs` | Opens the page in headless Edge, converts the test PDFs, saves SVGs and .lbrn2 files to `test/out/`. |
 | `test/make-demo.mjs` | Generates `test/pdf2svg-demo.pdf`, the earlier demo, kept as a test. Labels are drawn as outlines so they survive any import. |
 | `test/make-features.mjs` | Generates `test/features.pdf` and the demo copy in `public/demo/`. Page 1: text and fonts. Page 2: lines. Page 3: fills, text on fills, photos. Page 4: cropping, true size (100 × 50 mm rectangle, 100 mm ruler), hidden layer, comments (annotations), off-page content. Page 5: one design in eight stacking orders. Each box says what it contains and what each option changes; it uses only eight colours, so it lands on few layers. |
@@ -143,8 +150,12 @@ The generators for `features.pdf` (the demo), `pdf2svg-demo.pdf` and `fonts.pdf`
 ```sh
 npm install
 npx serve public        # any static server; ES modules won't load from file://
-npm test                # e2e test (needs Microsoft Edge installed)
+npm test                # translations up to date, then the e2e test (needs Microsoft Edge installed)
 ```
+
+### Changing the page's text
+
+All visible text is in `public/i18n/en.json`; the page refers to it by key (`data-i18n` in the HTML, `t("key")` in the script). After changing English text, bring the translations up to date: `node tools/i18n.mjs todo` lists only the strings that are new or changed, with what they were; translate those (by AI or by hand) and take them back in with `node tools/i18n.mjs apply`. `npm test` fails while any language is out of date. Details: `tools/i18n-guide.md`.
 
 ### Deploy
 

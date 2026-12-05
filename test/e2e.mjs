@@ -20,7 +20,7 @@ const page = await browser.newPage();
 page.on("console", (m) => console.log("[page]", m.text()));
 const cdp = await page.createCDPSession();
 await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: outDir });
-await page.goto("http://localhost:8765/index.html");
+await page.goto("http://localhost:8765/index.html?lang=en"); // English, whatever the browser's language
 await page.waitForFunction(() => /Ready/.test(document.getElementById("status").textContent), { timeout: 60000 });
 console.log("converter loaded");
 if (await page.$eval("#optAuto", (e) => e.checked)) throw new Error("Download automatically should be off by default in a normal browser");
@@ -266,6 +266,44 @@ if (!process.argv.slice(2).length) {
     throw new Error("Reflow OFF: the project should have the heading as one Text per letter");
   await rebuilt(() => page.click("#optReflow"));
   console.log("reflow: ON gives the letter-spaced heading one x and keeps the columns apart; OFF keeps every letter's x, in the SVG and the project");
+}
+
+// Languages: ?lang= picks one; the page, the status and a result come in it, no key shows instead
+// of text, and the picker switches language (and the address) without reloading.
+{
+  const i18n = (lang) => JSON.parse(fs.readFileSync(path.join(site, "i18n", lang + ".json"), "utf8"));
+  const en = i18n("en"), de = i18n("de").strings, fr = i18n("fr").strings, nl = i18n("nl").strings;
+  const asPattern = (s) => new RegExp("^" + s.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".+") + "$");
+  const p = await browser.newPage();
+  await p.goto("http://localhost:8765/index.html?lang=de");
+  await p.waitForFunction((ready) => document.getElementById("status").textContent === ready, { timeout: 60000 }, de["status.ready"]);
+  const seen = await p.evaluate(() => ({ lang: document.documentElement.lang, picker: document.getElementById("language").value,
+    drop: document.querySelector("#drop strong").textContent, title: document.title,
+    text: [...document.querySelectorAll("main *")].filter((e) => e.getClientRects().length).flatMap((e) => [...e.childNodes])
+      .filter((n) => n.nodeType === 3).map((n) => n.data.trim()).filter(Boolean) }));
+  if (seen.lang !== "de" || seen.picker !== "de") throw new Error(`?lang=de: html lang ${seen.lang}, picker ${seen.picker}`);
+  if (seen.drop !== de["drop.title"] || seen.title !== de["app.title"]) throw new Error(`?lang=de: drop "${seen.drop}", title "${seen.title}"`);
+  const keysShown = seen.text.filter((s) => s in en);
+  if (keysShown.length) throw new Error(`keys shown instead of text: ${keysShown.join(", ")}`);
+  const englishShown = seen.text.filter((s) => Object.values(en).includes(s) && !Object.values(de).includes(s));
+  if (englishShown.length) throw new Error(`English shown in German: ${englishShown.join(" | ")}`);
+  await p.$("#file").then((h) => h.uploadFile(path.resolve(root, "test/fonts.pdf")));
+  await p.waitForFunction(() => !/…/.test(document.getElementById("status").textContent) && document.querySelector(".card"), { timeout: 120000 });
+  const done = await p.$eval("#status", (e) => e.textContent);
+  if (![de["status.done"].one, de["status.done"].other].some((s) => asPattern(s).test(done))) throw new Error(`German status after converting: "${done}"`);
+  await p.select("#language", "fr");
+  await p.waitForFunction((t) => document.querySelector("#drop strong").textContent === t, { timeout: 10000 }, fr["drop.title"]);
+  if (!/[?&]lang=fr\b/.test(p.url())) throw new Error(`picking French should put ?lang=fr in the address: ${p.url()}`);
+  await p.close();
+  // Inside LightBurn: its own title and options panel, translated too.
+  const lbp = await browser.newPage();
+  await lbp.setUserAgent((await browser.userAgent()) + " QtWebEngine/6.11.2");
+  await lbp.goto("http://localhost:8765/index.html?lang=nl");
+  await lbp.waitForFunction((ready) => document.getElementById("status").textContent === ready, { timeout: 60000 }, nl["status.ready"]);
+  const lbSeen = await lbp.evaluate(() => ({ title: document.getElementById("title").textContent, editable: document.querySelector("#optEditable + span").textContent }));
+  if (lbSeen.title !== nl["app.titleLightBurn"] || lbSeen.editable !== nl["lb.editable"]) throw new Error(`?lang=nl inside LightBurn: ${JSON.stringify(lbSeen)}`);
+  await lbp.close();
+  console.log(`languages: German page and result ("${done.slice(0, 40)}"), switched to French in place, Dutch inside LightBurn`);
 }
 await new Promise((r) => setTimeout(r, 1500));
 await browser.close();

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF to SVG</title>
 <meta name="description" content="Turn a PDF into an SVG for laser software, at true size in millimetres. Keeps text, photos and colour fades. Runs in your browser; your file isn't uploaded.">
+<link rel="preload" href="i18n/en.json" as="fetch" crossorigin="anonymous">
 <script src="vendor/paper-core-0.12.18.min.js" defer></script>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -30,9 +31,16 @@
   body { margin: 0; background: var(--bg); color: var(--ink);
          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; position: relative; }
-  #theme { position: absolute; top: 36px; right: 16px; width: 40px; height: 40px; padding: 0; display: grid; place-items: center;
+  /* Until the page's text is filled in, in its language (see i18n.js). */
+  html:not(.i18n-ready) main { visibility: hidden; }
+  #corner { position: absolute; top: 36px; right: 16px; display: flex; gap: 8px; align-items: center; }
+  #language { height: 40px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--ink); background: var(--panel);
+              border: 1px solid var(--line); border-radius: 20px; cursor: pointer; }
+  #language:hover { border-color: var(--accent); }
+  #theme { width: 40px; height: 40px; padding: 0; display: grid; place-items: center;
            border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--ink); cursor: pointer; }
   #theme:hover { border-color: var(--accent); }
+  @media (max-width: 600px) { #corner { position: static; justify-content: flex-end; margin-bottom: 12px; } }
   #theme svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
   .sub { color: var(--muted); margin: 0 0 24px; }
@@ -136,32 +144,36 @@
 </head>
 <body>
 <main>
-  <button id="theme" type="button"></button>
-  <h1 id="title">PDF to SVG</h1>
-  <p class="sub"><span id="intro">Turn a PDF into an SVG for laser software, at true size. </span>Runs here; your file isn't uploaded.<br>
-    <a href="https://github.com/nicholas-a11y/PDF2SVG#readme" target="_blank" rel="noopener">How it works</a> ·
-    <a id="demoLink" href="demo/features.pdf" download>Demo PDF</a></p>
+  <!-- Text comes from i18n/en.json and its translations (data-i18n, see i18n.js). -->
+  <div id="corner">
+    <select id="language" data-i18n-attr="aria-label:language.label"></select>
+    <button id="theme" type="button"></button>
+  </div>
+  <h1 id="title" data-i18n="app.title"></h1>
+  <p class="sub"><span id="intro"><span data-i18n="intro.lede"></span> </span><span data-i18n="intro.local"></span><br>
+    <a href="https://github.com/nicholas-a11y/PDF2SVG#readme" target="_blank" rel="noopener" data-i18n="intro.howItWorks"></a> ·
+    <a id="demoLink" href="demo/features.pdf" download data-i18n="intro.demo"></a></p>
 
   <div id="drop" tabindex="0" role="button">
-    <strong>Drop a PDF here</strong>
-    <span>or click to choose a file</span>
+    <strong data-i18n="drop.title"></strong>
+    <span data-i18n="drop.or"></span>
     <input id="file" type="file" accept="application/pdf,.pdf" hidden multiple>
   </div>
 
   <div class="opts">
-    <label title="Text becomes shapes, so it looks exactly like the PDF on any computer. Turn off to keep text editable (needs the same fonts installed)."><input type="checkbox" id="optText" checked> Convert text to outlines</label>
-    <label id="reflowOpt" hidden title="Each line keeps one start position, so words flow normally when you edit them. Turn off to keep every letter exactly where the PDF puts it."><input type="checkbox" id="optReflow" checked> Reflow text</label>
-    <label id="missingOpt" hidden title="Text in fonts that aren't installed on this computer becomes shapes, so it looks like the PDF. All other text stays editable."><input type="checkbox" id="optMissing"> Outline missing fonts</label>
-    <label title="Cuts lines and shapes down to what's visible in the PDF, and removes photos that are entirely hidden. Turn off to get everything, including hidden parts. Photos cropped to a shape stay cropped either way: the whole photo is kept, with a mask."><input type="checkbox" id="optClip" checked> Crop hidden and off-page artwork</label>
-    <label title="Each dash becomes its own line, so it cuts as a dash. Turn off to keep a dashed line as one line with a dash style."><input type="checkbox" id="optDash" checked> Split dashed lines into dashes</label>
-    <label title="Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave like the PDF shows them. Thinner lines stay lines, for cutting. Turn off to keep every line as a line (its width isn't kept)."><input type="checkbox" id="optStrokes"> Outline thick lines</label>
-    <label title="Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes below it, so engraving the result matches what the PDF shows. Turn off to keep every shape whole, with overlaps."><input type="checkbox" id="optKnockout"> Cut covered areas out of fills</label>
-    <label title="Lines and shapes the PDF draws more than once in the same place come in once, so they aren't cut or engraved again and again. The drawing looks the same."><input type="checkbox" id="optDups" checked> Remove duplicates</label>
-    <label title="Draws a thin rectangle around each page, in its own colour, to help with positioning. It isn't part of the PDF."><input type="checkbox" id="optOutline"> Add page outlines</label>
+    <label data-i18n-attr="title:opt.text.tip"><input type="checkbox" id="optText" checked> <span data-i18n="opt.text"></span></label>
+    <label id="reflowOpt" hidden data-i18n-attr="title:opt.reflow.tip"><input type="checkbox" id="optReflow" checked> <span data-i18n="opt.reflow"></span></label>
+    <label id="missingOpt" hidden data-i18n-attr="title:opt.missing.tip"><input type="checkbox" id="optMissing"> <span data-i18n="opt.missing"></span></label>
+    <label data-i18n-attr="title:opt.clip.tip"><input type="checkbox" id="optClip" checked> <span data-i18n="opt.clip"></span></label>
+    <label data-i18n-attr="title:opt.dash.tip"><input type="checkbox" id="optDash" checked> <span data-i18n="opt.dash"></span></label>
+    <label data-i18n-attr="title:opt.strokes.tip"><input type="checkbox" id="optStrokes"> <span data-i18n="opt.strokes"></span></label>
+    <label data-i18n-attr="title:opt.knockout.tip"><input type="checkbox" id="optKnockout"> <span data-i18n="opt.knockout"></span></label>
+    <label data-i18n-attr="title:opt.dups.tip"><input type="checkbox" id="optDups" checked> <span data-i18n="opt.dups"></span></label>
+    <label data-i18n-attr="title:opt.outline.tip"><input type="checkbox" id="optOutline"> <span data-i18n="opt.outline"></span></label>
     <input type="checkbox" id="optLbrn2" hidden> <!-- shown inside LightBurn, in #lbOpts -->
     <div id="optNotes"></div> <!-- warnings about combinations of options (NOTES) -->
     <input type="checkbox" id="optOrder" hidden> <!-- project only: in #lbOpts -->
-    <label id="autoOpt" title="Saves the SVG as soon as it's ready. When off, download it from the result."><input type="checkbox" id="optAuto"> Download automatically</label>
+    <label id="autoOpt" data-i18n-attr="title:opt.autoDownload.tip"><input type="checkbox" id="optAuto"> <span data-i18n="opt.autoDownload"></span></label>
   </div>
 
   <!-- Inside LightBurn the same options, laid out with explanations. The checkboxes above are moved
@@ -169,103 +181,84 @@
   <div id="lbOpts" hidden>
     <label class="fmt">
       <span data-opt="optLbrn2"></span>
-      <span><b>Import as LightBurn project (.lbrn2)</b>
-        <span>Editable text keeps its font, bold and italic; cropped photos get masks; colours go on matching layers. Off: imports an SVG.</span></span>
+      <span><b data-i18n="lb.format"></b>
+        <span data-i18n="lb.format.small"></span></span>
     </label>
     <div class="cols">
-      <div class="col"><h4>Text</h4>
+      <div class="col"><h4 data-i18n="lb.group.text"></h4>
         <label>
-          <input type="checkbox" id="optEditable"><span>Keep text editable</span>
-          <small>Text you can retype. Needs the PDF's fonts installed. Off: text becomes exact shapes.</small></label>
+          <input type="checkbox" id="optEditable"><span data-i18n="lb.editable"></span>
+          <small data-i18n="lb.editable.small"></small></label>
         <label data-dep>
-          <span data-opt="optMissing"></span><span>Outline missing fonts</span>
-          <small>Text in fonts this computer doesn't have becomes shapes; the rest stays editable.</small></label>
+          <span data-opt="optMissing"></span><span data-i18n="opt.missing"></span>
+          <small data-i18n="lb.missing.small"></small></label>
         <label data-dep>
-          <span data-opt="optReflow"></span><span>Reflow text</span>
-          <small>Each line flows normally as you edit it. Off: every letter stays where the PDF put it.</small></label>
+          <span data-opt="optReflow"></span><span data-i18n="opt.reflow"></span>
+          <small data-i18n="lb.reflow.small"></small></label>
         <small class="clash" data-note="perLetter" hidden></small>
       </div>
-      <div class="col"><h4>Graphics</h4>
+      <div class="col"><h4 data-i18n="lb.group.graphics"></h4>
         <label>
-          <span data-opt="optClip"></span><span>Crop hidden and off-page artwork</span>
-          <small>Keeps only what the PDF shows. Cropped photos keep their mask either way.</small></label>
+          <span data-opt="optClip"></span><span data-i18n="opt.clip"></span>
+          <small data-i18n="lb.clip.small"></small></label>
         <label>
-          <span data-opt="optDash"></span><span>Split dashed lines into dashes</span>
-          <small>Each dash cuts as a dash. Off: a dashed line is one solid line.</small></label>
+          <span data-opt="optDash"></span><span data-i18n="opt.dash"></span>
+          <small data-i18n="lb.dash.small"></small></label>
         <label>
-          <span data-opt="optStrokes"></span><span>Outline thick lines</span>
-          <small>Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines.</small></label>
+          <span data-opt="optStrokes"></span><span data-i18n="opt.strokes"></span>
+          <small data-i18n="lb.strokes.small"></small></label>
         <label>
-          <span data-opt="optKnockout"></span><span>Cut covered areas out of fills</span>
-          <small>What's on top is cut out of the fills below, so overlaps aren't engraved twice.</small></label>
+          <span data-opt="optKnockout"></span><span data-i18n="opt.knockout"></span>
+          <small data-i18n="lb.knockout.small"></small></label>
         <small class="clash" data-note="knockText" hidden></small>
         <small class="clash" data-note="knockClip" hidden></small>
         <label>
-          <span data-opt="optDups"></span><span>Remove duplicates</span>
-          <small>Lines and shapes drawn more than once in the same place come in once, so they aren't cut twice.</small></label>
-        <label
-          data-svg-small="A rectangle around each page, in blue (layer C14), to line the design up. Turn C14 off so it isn&#39;t cut.">
-          <span data-opt="optOutline"></span><span>Add page outlines</span>
-          <small>A rectangle around each page, on a tool layer (not cut), to line the design up.</small></label>
-      </div>
-      <div class="col"><h4>Layers</h4>
-        <label data-proj>
-          <span data-opt="optOrder"></span><span>Order layers like the PDF</span>
-          <small>What's on top in the PDF is on top in LightBurn, when you choose Open (Import keeps your order). LightBurn only offers Open for an empty drawing: use File &gt; New first.</small></label>
-        <label data-proj class="pick" title="The layer for all text, both editable text and text drawn as shapes. By colour: each text colour goes to its nearest layer, like other shapes. When importing into a new project, higher-numbered layers are drawn on top, so a high number keeps text above filled shapes.">
-          <span>Text layer</span><select id="optTextLayer"><option value="">By colour</option></select></label>
-        <label data-proj class="pick" title="The layer for all lines and shapes that aren't text or images. By colour: each colour goes to its nearest layer, so cut lines and engraved fills can stay apart. One layer: everything gets the same settings in LightBurn.">
-          <span>Vectors layer</span><select id="optVectorLayer"><option value="">By colour</option></select></label>
-        <small class="clash" data-note="sharedLayer" hidden></small>
-        <label data-proj class="pick" title="The layer for all photos and other images.">
-          <span>Images layer</span><select id="optImageLayer"></select></label>
-        <h4>Download</h4>
+          <span data-opt="optDups"></span><span data-i18n="opt.dups"></span>
+          <small data-i18n="lb.dups.small"></small></label>
         <label>
-          <span data-opt="optAuto"></span><span>Import automatically</span>
-          <small>Imports each result as soon as it's ready. A result with a warning waits for you.</small></label>
+          <span data-opt="optOutline"></span><span data-i18n="opt.outline"></span>
+          <!-- Its text depends on the file type: see syncFormatText. -->
+          <small data-i18n="lb.outline.small" data-i18n-svg="lb.outline.smallSvg"></small></label>
+      </div>
+      <div class="col"><h4 data-i18n="lb.group.layers"></h4>
+        <label data-proj>
+          <span data-opt="optOrder"></span><span data-i18n="lb.order"></span>
+          <small data-i18n="lb.order.small"></small></label>
+        <label data-proj class="pick" data-i18n-attr="title:lb.textLayer.tip">
+          <span data-i18n="lb.textLayer"></span><select id="optTextLayer"><option value=""></option></select></label>
+        <label data-proj class="pick" data-i18n-attr="title:lb.vectorLayer.tip">
+          <span data-i18n="lb.vectorLayer"></span><select id="optVectorLayer"><option value=""></option></select></label>
+        <small class="clash" data-note="sharedLayer" hidden></small>
+        <label data-proj class="pick" data-i18n-attr="title:lb.imageLayer.tip">
+          <span data-i18n="lb.imageLayer"></span><select id="optImageLayer"></select></label>
+        <h4 data-i18n="lb.group.download"></h4>
+        <label>
+          <span data-opt="optAuto"></span><span data-i18n="lb.autoImport"></span>
+          <small data-i18n="lb.autoImport.small"></small></label>
       </div>
     </div>
   </div>
 
   <progress id="progress" max="1" value="0" hidden></progress>
-  <div id="status">Loading converter… (about 10 MB the first time, then cached)</div>
+  <div id="status"></div> <!-- set by the script, in the page's language -->
   <div id="results"></div>
 
   <footer>
     <a class="oss" href="https://github.com/nicholas-a11y/PDF2SVG" target="_blank" rel="noopener">
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-      Open source: view the code on GitHub
+      <span data-i18n="footer.oss"></span>
     </a>
-    <p>Made by <a href="https://github.com/nicholas-a11y" target="_blank" rel="noopener">nicholas-a11y</a> on GitHub.</p>
-    <p>Powered by <a href="https://mupdf.com/" target="_blank" rel="noopener">MuPDF.js</a> 1.28.6,
-      © Artifex Software, Inc. (<a href="https://github.com/ArtifexSoftware/mupdf.js" target="_blank" rel="noopener">source</a>), AGPL-3.0.
-      This page is free software under the
-      <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0</a>:
-      <a href="https://github.com/nicholas-a11y/PDF2SVG" target="_blank" rel="noopener">source code</a>.
-      Geometry by <a href="http://paperjs.org/" target="_blank" rel="noopener">Paper.js</a> (MIT).</p>
+    <p data-i18n="footer.madeBy"><a href="https://github.com/nicholas-a11y" target="_blank" rel="noopener">nicholas-a11y</a></p>
+    <p><span data-i18n="footer.poweredBy"><a href="https://mupdf.com/" target="_blank" rel="noopener">MuPDF.js</a><a
+      href="https://github.com/ArtifexSoftware/mupdf.js" target="_blank" rel="noopener" data-i18n="footer.source"></a></span>
+      <span data-i18n="footer.license"><a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0</a><a
+      href="https://github.com/nicholas-a11y/PDF2SVG" target="_blank" rel="noopener" data-i18n="footer.sourceCode"></a></span>
+      <span data-i18n="footer.geometry"><a href="http://paperjs.org/" target="_blank" rel="noopener">Paper.js</a></span></p>
   </footer>
 </main>
 
 <script type="module">
-// ---------- light / dark style ----------
-{
-  const btn = document.getElementById("theme"), root = document.documentElement, system = matchMedia("(prefers-color-scheme: dark)");
-  const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
-  const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
-  const dark = () => (root.dataset.theme ?? (system.matches ? "dark" : "light")) === "dark";
-  const show = () => {
-    btn.innerHTML = dark() ? SUN : MOON;
-    btn.setAttribute("aria-label", dark() ? "Switch to the light style" : "Switch to the dark style");
-  };
-  btn.addEventListener("click", () => {
-    root.dataset.theme = dark() ? "light" : "dark";
-    try { localStorage.setItem("pdf2svg-theme", root.dataset.theme); } catch {}
-    show();
-  });
-  system.addEventListener("change", show);
-  show();
-}
-
+import { LANGUAGES, pickLanguage, loadLanguage, chooseLanguage, translatePage, t, num } from "./i18n.js";
 import { bakeGeometry, applyEdits } from "./flatten.js";
 import { svgToLbrn2, PALETTE_HEX } from "./lbrn2.js";
 import { outlinedDevice, findFilledOutlinedText, OUTLINED_TEXT_LAYER } from "./outline-fonts.js";
@@ -275,6 +268,31 @@ const OUTLINE_STROKE_MM = 0.2; // "Outline thick lines": thinner lines stay line
 
 const $ = (id) => document.getElementById(id);
 const drop = $("drop"), input = $("file"), statusEl = $("status"), results = $("results");
+
+// ---------- language ----------
+// The page's text is in i18n/en.json and its translations; applyTexts() (below) fills it in.
+await loadLanguage(pickLanguage()).catch((e) => console.error("Couldn't load the page's text:", e));
+for (const [code, name] of Object.entries(LANGUAGES)) $("language").append(new Option(name, code));
+$("language").addEventListener("change", async (e) => { await chooseLanguage(e.target.value); applyTexts(); });
+
+// ---------- light / dark style ----------
+const showTheme = (() => {
+  const btn = $("theme"), root = document.documentElement, system = matchMedia("(prefers-color-scheme: dark)");
+  const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+  const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const dark = () => (root.dataset.theme ?? (system.matches ? "dark" : "light")) === "dark";
+  const show = () => {
+    btn.innerHTML = dark() ? SUN : MOON;
+    btn.setAttribute("aria-label", t(dark() ? "theme.toLight" : "theme.toDark"));
+  };
+  btn.addEventListener("click", () => {
+    root.dataset.theme = dark() ? "light" : "dark";
+    try { localStorage.setItem("pdf2svg-theme", root.dataset.theme); } catch {}
+    show();
+  });
+  system.addEventListener("change", show);
+  return show;
+})();
 
 // Opened as a web tool inside LightBurn (its built-in browser is QtWebEngine), every download goes
 // straight into the open project. There, download automatically by default, and open the demo PDF
@@ -292,7 +310,7 @@ const PRESETS = {
 const applyPreset = (p) => { for (const [id, on] of Object.entries(p)) $(id).checked = on; };
 if (IN_LIGHTBURN) {
   // Inside LightBurn it is a PDF importer: the result goes straight into the project.
-  document.title = $("title").textContent = "PDF importer";
+  $("title").dataset.i18n = "app.titleLightBurn";
   $("intro").remove();
   // The options panel laid out for LightBurn takes over the same checkboxes, so their ids, state
   // and listeners carry over.
@@ -331,19 +349,46 @@ if (IN_LIGHTBURN) {
   Object.assign(demo, { target: "_blank", rel: "noopener" });
 }
 
-function setStatus(msg, isErr = false) {
-  statusEl.textContent = msg;
+// The status line: a text (key and values, see i18n.js), kept so it can be shown again in another
+// language.
+let lastStatus = null;
+function setStatus(key, values = {}, isErr = false) {
+  lastStatus = { key, values, isErr };
+  statusEl.textContent = t(key, values);
   statusEl.className = isErr ? "err" : "";
 }
-// The long stages of a conversion: [words for the status, the options whose work it is].
+
+// All the page's text in the current language: the marked elements, and what the script writes.
+function applyTexts() {
+  translatePage();
+  document.title = $("title").textContent;
+  document.querySelector('meta[name="description"]').content = t("app.description");
+  $("language").value = document.documentElement.lang;
+  // "By colour": its own text node, after the colour square where there is one.
+  for (const sel of [$("optTextLayer"), $("optVectorLayer")]) {
+    const o = sel.querySelector('option[value=""]');
+    const text = [...o.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+    if (text) text.data = t("lb.byColour"); else o.append(t("lb.byColour"));
+    // The closed box (<selectedcontent>) copies the chosen option when it is put in: put a new one in.
+    sel.querySelector("selectedcontent")?.replaceWith(document.createElement("selectedcontent"));
+  }
+  showTheme();
+  syncFormatText();
+  syncNotes();
+  // The status again, unless it is showing the page picker.
+  if (lastStatus && !statusEl.children.length) setStatus(lastStatus.key, lastStatus.values, lastStatus.isErr);
+  document.documentElement.classList.add("i18n-ready");
+}
+
+// The long stages of a conversion: [the status text, the options whose work it is].
 const PATH_OPTS = ["optClip", "optDash", "optStrokes"];
 const STAGES = {
-  "reading-paths": ["reading lines and clips", PATH_OPTS],
-  paths: ["cutting clipped and dashed lines", PATH_OPTS],
-  reading: ["reading shapes to cut covered areas", ["optKnockout"]],
-  knockout: ["cutting covered areas out of fills", ["optKnockout"]],
-  "reading-lbrn2": ["reading the drawing for the LightBurn project", ["optLbrn2", "optOrder"]],
-  lbrn2: ["writing the LightBurn project's paths", ["optLbrn2"]],
+  "reading-paths": ["status.stage.readingPaths", PATH_OPTS],
+  paths: ["status.stage.paths", PATH_OPTS],
+  reading: ["status.stage.reading", ["optKnockout"]],
+  knockout: ["status.stage.knockout", ["optKnockout"]],
+  "reading-lbrn2": ["status.stage.readingLbrn2", ["optLbrn2", "optOrder"]],
+  lbrn2: ["status.stage.lbrn2", ["optLbrn2"]],
 };
 
 // The options a conversion works on, in the order it gets to them. When a job starts, the boxes of
@@ -394,11 +439,12 @@ function setProgress(frac) {
 }
 
 let mupdf = null;
+setStatus("status.loading");
 const ready = import(MUPDF_URL).then((m) => {
   mupdf = m;
-  setStatus("Ready. Drop a PDF.");
+  setStatus("status.ready");
 }).catch((e) => {
-  setStatus("Couldn't load the converter: " + e.message, true);
+  setStatus("status.loadFailed", { error: e.message }, true);
   throw e;
 });
 
@@ -666,7 +712,7 @@ function makeCard({ name, previewUrl, meta, button, secondary = false, done = ""
   return card;
 }
 
-const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
+const kb = (bytes) => t("card.kb", { n: Math.round(bytes / 1024) });
 
 // Is a font family installed? Text drawn in it measures differently from text drawn in the
 // fallback font, against at least one of three fallbacks (in case the family is one of them).
@@ -698,19 +744,13 @@ const tick = (id) => { $(id).checked = true; $(id).dispatchEvent(new Event("chan
 function fontWarnings(missing) {
   if (!missing.length) return [];
   return [{
-    text: `Font${missing.length > 1 ? "s" : ""} not installed on this computer: ${missing.join(", ")}. `
-      + "Text in them will come in with a default font instead.",
-    title: "The PDF uses these fonts, but this computer doesn't have them, so your laser software will show that text "
-      + "in its default font (usually Arial): different letters, and different line lengths. Install the fonts and "
-      + "convert again, or turn that text into shapes with one of the links. This result isn't saved automatically, "
-      + "so you can decide first.",
+    text: t("warn.fonts", { n: missing.length, fonts: missing.join(", ") }),
+    title: t("warn.fonts.tip"),
     actions: [
-      { label: "Outline just these fonts", run: () => tick("optMissing"),
-        title: "Turns on \"Outline missing fonts\": text in these fonts becomes shapes that look exactly like the PDF. "
-          + "All other text stays editable. You can't retype the outlined text." },
-      { label: "Convert all text to outlines", run: () => tick("optText"),
-        title: "Turns on \"Convert text to outlines\": all text becomes shapes that look exactly like the PDF, "
-          + "on any computer. None of the text can be retyped." },
+      { label: t("warn.fonts.outlineThese"), run: () => tick("optMissing"),
+        title: t("warn.fonts.outlineThese.tip", { option: t("opt.missing") }) },
+      { label: t("warn.fonts.outlineAll"), run: () => tick("optText"),
+        title: t("warn.fonts.outlineAll.tip", { option: t("opt.text") }) },
     ],
   }];
 }
@@ -722,25 +762,25 @@ async function addCard({ name, svg, pages, wmm, hmm, pathCount, auto, warnings, 
   const blob = new Blob([svg], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
   previewUrls.add(url);
-  const size = `${wmm.toFixed(2)} × ${hmm.toFixed(2)} mm`;
+  const size = t("card.size", { w: num(wmm, 2), h: num(hmm, 2) });
   const project = IN_LIGHTBURN && $("optLbrn2").checked ? await makeProject(name.replace(/\.svg$/i, ".lbrn2"), svg, onProgress) : null;
   // Inside LightBurn every download is an import. The file saved automatically is marked as such.
-  const verb = IN_LIGHTBURN ? "Import" : "Download";
-  const done = IN_LIGHTBURN ? "Imported ✓" : "Downloaded ✓";
+  const button = (type) => t(IN_LIGHTBURN ? "card.importAs" : "card.downloadAs", { type });
+  const done = t(IN_LIGHTBURN ? "card.imported" : "card.downloaded");
   const card = makeCard({
     name, previewUrl: url,
-    meta: (pages > 1 ? `${pages} pages stacked  ·  ` : "") + `${size}  ·  ${pathCount} paths  ·  ${kb(blob.size)}`,
-    button: `${verb} as .svg`, secondary: !!project, done: auto && !project ? done : "",
+    meta: (pages > 1 ? t("card.pagesStacked", { n: pages }) + "  ·  " : "") + `${size}  ·  ${t("card.paths", { n: pathCount })}  ·  ${kb(blob.size)}`,
+    button: button(".svg"), secondary: !!project, done: auto && !project ? done : "",
     onDownload: () => download(blob, name), warnings, notes,
   });
   results.prepend(card);
   if (!project) return { blob, name };
   card.after(project.error
-    ? makeCard({ name: project.name, previewUrl: url, meta: "Couldn't make the project file: " + project.error, error: true })
+    ? makeCard({ name: project.name, previewUrl: url, meta: t("card.projectFailed", { error: project.error }), error: true })
     : makeCard({
       name: project.name, previewUrl: url,
-      meta: `LightBurn project  ·  ${size}  ·  ${project.shapes} shapes  ·  ${kb(project.blob.size)}`,
-      button: `${verb} as .lbrn2`, done: auto ? done : "",
+      meta: `${t("card.project")}  ·  ${size}  ·  ${t("card.shapes", { n: project.shapes })}  ·  ${kb(project.blob.size)}`,
+      button: button(".lbrn2"), done: auto ? done : "",
       onDownload: () => download(project.blob, project.name), warnings, notes,
     }));
   return project.error ? null : project;
@@ -774,17 +814,18 @@ function askPages(file, doc, n) {
     const box = document.createElement("div");
     box.className = "pages";
     box.innerHTML = `<div class="bar"><span class="what"></span>
-      <button type="button" class="btn sec" data-a="all">Select all</button>
-      <button type="button" class="btn sec" data-a="none">Clear</button>
-      <button type="button" class="btn sec" data-a="cancel">Cancel</button>
+      <button type="button" class="btn sec" data-a="all" data-i18n="pages.selectAll"></button>
+      <button type="button" class="btn sec" data-a="none" data-i18n="pages.clear"></button>
+      <button type="button" class="btn sec" data-a="cancel" data-i18n="pages.cancel"></button>
       <button type="button" class="btn" data-a="go"></button></div><div class="grid"></div>`;
+    translatePage(box);
     const grid = box.querySelector(".grid"), go = box.querySelector("[data-a=go]");
     const picked = new Set([0]), urls = [];
     let last = 0;
     const update = () => {
       for (const t of grid.children) t.setAttribute("aria-pressed", picked.has(+t.dataset.i));
-      box.querySelector(".what").textContent = `${file.name} has ${n} pages. ${picked.size} selected; click to add or remove, Shift-click for a range.`;
-      go.textContent = picked.size === 1 ? `Convert page ${[...picked][0] + 1}` : `Convert ${picked.size} pages`;
+      box.querySelector(".what").textContent = t("pages.what", { file: file.name, n, picked: picked.size });
+      go.textContent = picked.size === 1 ? t("pages.convertOne", { page: [...picked][0] + 1 }) : t("pages.convertMany", { n: picked.size });
       go.disabled = !picked.size;
     };
     // Draw thumbnails one at a time, between repaints, as they come into view.
@@ -863,19 +904,20 @@ async function convertFile(file, auto) {
     }
     const list = pageChoice.get(file);
     if (list && list.length < total) base += (list.length === 1 ? "-page" : "-pages") + pageRanges(list);
-    setStatus(`Converting ${file.name}…`);
+    setStatus("status.convertingFile", { file: file.name });
     await new Promise((r) => setTimeout(r)); // let the status repaint
     const clip = $("optClip").checked, dashes = $("optDash").checked;
     const textAsPath = $("optText").checked;
     jobStart([...(textAsPath ? [] : ["optReflow"]), "optClip", "optDash", "optStrokes", "optKnockout",
       ...(IN_LIGHTBURN && $("optLbrn2").checked ? ["optLbrn2", "optOrder"] : [])]);
-    const reading = (what, ids = []) => ({ list, progress: (i, n) => {
-      setStatus(`Converting ${file.name}: ${what} page ${i + 1} of ${n}…`);
+    // key: the status text, with the page as {page} of {pages}.
+    const reading = (key, ids = []) => ({ list, progress: (i, n) => {
+      setStatus(key, { file: file.name, page: i + 1, pages: n });
       setProgress(i / n);
       working(ids, i / n);
     } });
     const build = async (families) => {
-      const r = await docToSvg(doc, textAsPath, clip, families, reading(families ? "outlining missing fonts, reading" : "reading", families ? ["optMissing"] : []));
+      const r = await docToSvg(doc, textAsPath, clip, families, reading(families ? "status.readingOutlined" : "status.reading", families ? ["optMissing"] : []));
       r.svg = expandUses(fixUnits(r.svg));
       if (!textAsPath) r.svg = styleOnTspans(renameFonts(r.svg));
       return r;
@@ -897,13 +939,13 @@ async function convertFile(file, auto) {
     const outlineStrokes = $("optStrokes").checked ? OUTLINE_STROKE_MM : 0, knockout = $("optKnockout").checked;
     // Progress of the long stages: the words, the bar, and the options whose work it is.
     const cutting = (done, total, stage) => {
-      const [words, ids] = STAGES[stage];
-      setStatus(`Converting ${file.name}: ${words}, ${done} of ${total} shapes…`);
+      const [key, ids] = STAGES[stage];
+      setStatus(key, { file: file.name, done, total });
       setProgress(done / total);
       working(ids, stage.startsWith("reading") ? done / total / 2 : 0.5 + done / total / 2);
     };
     {
-      setStatus(`Converting ${file.name}: ${knockout ? "cutting covered areas out of fills" : "cutting clipped and dashed lines"}…`);
+      setStatus(knockout ? "status.startKnockout" : "status.startPaths", { file: file.name });
       await new Promise((r) => setTimeout(r));
       const stats = {};
       const opts = { clip, dashes, outlineStrokes, imageMasks: true, dedupe: $("optDups").checked, stats };
@@ -911,23 +953,22 @@ async function convertFile(file, auto) {
       if (knockout && !textAsPath) {
         // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
         // shapes, then make the same cuts here.
-        const asShapes = expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("finding text to cut with,", ["optKnockout"]))).svg));
+        const asShapes = expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("status.readingForCuts", ["optKnockout"]))).svg));
         const { edits } = await bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true, onProgress: cutting });
         failed = edits.failed;
         svg = await bakeGeometry(svg, { ...opts, onProgress: cutting });
         const cut = applyEdits(svg, edits);
         if (cut) svg = cut;
-        else notes.push({ text: "Text couldn't be cut out of the fills below it; other shapes were.",
-          title: "The drawing with text as shapes didn't line up with this one, so only shapes and images cut into the fills." });
+        else notes.push({ text: t("note.textNotCut"), title: t("note.textNotCut.tip") });
         if (!cut) svg = await bakeGeometry(svg, { clip: false, dashes: false, knockout: true, onProgress: cutting });
       } else {
         const r = await bakeGeometry(svg, { ...opts, knockout, wantEdits: true, onProgress: cutting });
         svg = r.svg; failed = r.edits.failed ?? 0;
       }
-      if (stats.duplicates) notes.push({ text: `Removed ${stats.duplicates} duplicate${stats.duplicates === 1 ? "" : "s"}: lines or shapes the PDF draws more than once in the same place.`,
-        title: "Remove duplicates: each is now drawn once, so it isn't cut or engraved again and again. The drawing looks the same. Switch the option off to keep every copy." });
-      if (failed) notes.push({ text: `${failed} shape${failed === 1 ? " was" : "s were"} too complex to cut what's on top out of, and ${failed === 1 ? "was" : "were"} left whole.`,
-        title: "Cut covered areas out of fills: cutting these shapes failed or took too long, so they keep their full outline and may be engraved twice where something covers them." });
+      if (stats.duplicates) notes.push({ text: t("note.duplicates", { n: stats.duplicates }),
+        title: t("note.duplicates.tip", { option: t("opt.dups") }) });
+      if (failed) notes.push({ text: t("note.knockoutFailed", { n: failed }),
+        title: t("note.knockoutFailed.tip", { option: t("opt.knockout") }) });
     }
     if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
@@ -935,9 +976,8 @@ async function convertFile(file, auto) {
     // the warnings can be read first.
     const warnings = fontWarnings(missing);
     if (outlinedFonts.length) notes.unshift({
-      text: `Outlined because not installed: ${outlinedFonts.join(", ")}.`,
-      title: "These fonts aren't on this computer, so their text was turned into shapes that look like the PDF "
-        + "(\"Outline missing fonts\" is on). It can't be retyped. All other text is still editable.",
+      text: t("note.outlinedFonts", { fonts: outlinedFonts.join(", ") }),
+      title: t("note.outlinedFonts.tip", { option: t("opt.missing") }),
     });
     if (auto && warnings.length && $("optAuto").checked) { $("optAuto").checked = false; autoStopped = true; }
     auto = auto && !warnings.length && $("optAuto").checked;
@@ -960,7 +1000,7 @@ let autoStopped = false; // set when a warning switched "Download automatically"
 
 function handleFiles(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
-  if (!pdfs.length) return setStatus("That isn't a PDF.", true);
+  if (!pdfs.length) return setStatus("status.notPdf", {}, true);
   lastPdfs = pdfs;
   return convertAll(() => pdfs, $("optAuto").checked);
 }
@@ -976,7 +1016,7 @@ function rebuild() {
 function convertAll(getPdfs, auto) {
   queued++;
   drop.classList.add("busy");
-  setStatus("Converting…");
+  setStatus("status.converting");
   chain = chain.then(async () => {
     try {
       await ready;
@@ -984,14 +1024,14 @@ function convertAll(getPdfs, auto) {
       clearResults();
       let pages = 0, cancelled = 0;
       for (const f of pdfs) { const p = await convertFile(f, auto); if (p === null) cancelled++; else pages += p; }
-      if (queued === 1 && cancelled && !pages) setStatus("Cancelled: nothing converted.");
-      else if (queued === 1) setStatus(`Done: ${pages} page${pages === 1 ? "" : "s"} converted.`
-        + (autoStopped ? (IN_LIGHTBURN ? ` "Import automatically" was switched off: read the warnings below, then import the result.`
-          : ` "Download automatically" was switched off: read the warnings below, then download the result.`) : ""));
+      if (queued === 1 && cancelled && !pages) setStatus("status.cancelled");
+      else if (queued === 1) setStatus(autoStopped ? "status.doneAutoStopped" : "status.done", { n: pages,
+        stopped: autoStopped ? t(IN_LIGHTBURN ? "status.autoStoppedImport" : "status.autoStoppedDownload",
+          { option: t(IN_LIGHTBURN ? "lb.autoImport" : "opt.autoDownload") }) : "" });
       if (queued === 1) autoStopped = false;
     } catch (e) {
       console.error(e);
-      setStatus("Conversion failed: " + (e.message || e), true);
+      setStatus("status.failed", { error: e.message || String(e) }, true);
     } finally {
       setProgress(null);
       working(null);
@@ -1009,25 +1049,22 @@ for (const id of ["optText", "optReflow", "optMissing", "optClip", "optDash", "o
 // ([data-note] in #lbOpts); in a normal browser they are listed under the options row (#optNotes).
 const NOTES = {
   // The holes are cut for the PDF's letters, not for the editable text that replaces them.
-  knockText: { on: () => $("optKnockout").checked && !$("optText").checked,
-    text: "Holes are cut in the shape of the PDF's letters: retyping the text, or a font that's replaced, leaves them in the wrong place." },
+  knockText: { on: () => $("optKnockout").checked && !$("optText").checked, text: "clash.knockText" },
   // Without cropping, hidden artwork is kept, and it cuts holes as if it were visible.
-  knockClip: { on: () => $("optKnockout").checked && !$("optClip").checked,
-    text: "Hidden artwork is kept and cuts holes too: turn on Crop to cut only what the PDF shows." },
+  knockClip: { on: () => $("optKnockout").checked && !$("optClip").checked, text: "clash.knockClip" },
   // Editable text without reflow: one position per letter, so one text object per letter.
-  perLetter: { on: () => !$("optText").checked && !$("optReflow").checked,
-    text: "Every letter keeps its own position, so in LightBurn each becomes its own text object, which is slow to select and edit." },
+  perLetter: { on: () => !$("optText").checked && !$("optReflow").checked, text: "clash.perLetter" },
   // Text and shapes on one layer: ordering by layer can't keep the text above the shapes under it.
   sharedLayer: { on: () => IN_LIGHTBURN && $("optLbrn2").checked && $("optTextLayer").value !== "" && $("optTextLayer").value === $("optVectorLayer").value,
-    text: "Text and shapes share a layer, so text may be hidden under filled shapes." },
+    text: "clash.sharedLayer" },
 };
 const syncNotes = () => {
   const active = new Set(Object.keys(NOTES).filter((k) => NOTES[k].on()));
   for (const el of document.querySelectorAll("[data-note]")) {
-    el.textContent = NOTES[el.dataset.note].text;
+    el.textContent = t(NOTES[el.dataset.note].text);
     el.hidden = !active.has(el.dataset.note);
   }
-  $("optNotes").replaceChildren(...[...active].map((k) => Object.assign(document.createElement("div"), { textContent: "⚠ " + NOTES[k].text })));
+  $("optNotes").replaceChildren(...[...active].map((k) => Object.assign(document.createElement("div"), { textContent: "⚠ " + t(NOTES[k].text) })));
 };
 for (const id of ["optText", "optEditable", "optReflow", "optClip", "optKnockout", "optLbrn2", "optTextLayer", "optVectorLayer"])
   $(id).addEventListener("change", syncNotes);
@@ -1050,14 +1087,14 @@ $("optEditable").addEventListener("change", () => {
   $("optText").dispatchEvent(new Event("change"));
 });
 // Switching the file type resets the settings to suit it (the change also rebuilds the result).
-// Some explanations differ by file type ([data-svg-small]); the project wording is the markup
-// default, kept in data-lbrn2-small the first time.
+// Some explanations differ by file type: data-i18n-svg is the text's key for an SVG, data-i18n the
+// one for a project (kept in data-i18n-project the first time).
 const syncFormatText = () => {
   const fmt = $("optLbrn2").checked ? "lbrn2" : "svg";
-  for (const label of document.querySelectorAll("#lbOpts [data-svg-small]")) {
-    const small = label.querySelector("small");
-    label.dataset.lbrn2Small ??= small.textContent;
-    small.textContent = label.dataset[fmt + "Small"] ?? label.dataset.lbrn2Small;
+  for (const el of document.querySelectorAll("#lbOpts [data-i18n-svg]")) {
+    el.dataset.i18nProject ??= el.dataset.i18n;
+    el.dataset.i18n = fmt === "svg" ? el.dataset.i18nSvg : el.dataset.i18nProject;
+    el.textContent = t(el.dataset.i18n);
   }
   // Settings that only apply to the project file are dimmed without one.
   for (const label of document.querySelectorAll("#lbOpts [data-proj]")) {
@@ -1070,9 +1107,8 @@ $("optLbrn2").addEventListener("change", () => {
   if (IN_LIGHTBURN) { applyPreset($("optLbrn2").checked ? PRESETS.lbrn2 : PRESETS.svg); syncReflow(); syncFormatText(); }
   syncNotes();
 });
-syncFormatText();
 syncReflow();
-syncNotes();
+applyTexts(); // also syncs the file-type texts and the option notes
 
 drop.addEventListener("click", () => input.click());
 drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
