@@ -266,7 +266,11 @@ export async function svgToLbrn2(svgText, { orderLayers = false, textLayer = nul
           const m = matrixOf(span);
           const scale = Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
           if (!scale) continue;
-          const family = (st.fontFamily.split(",")[0] || "Arial").trim().replace(/^["']|["']$/g, "");
+          // The family as the SVG names it. Not the computed style: a name CSS can't read unquoted
+          // (a word starting with a digit, as in "Font Awesome 6 Free Solid") is dropped there, and
+          // the page's own font (system-ui) would be written instead.
+          const named = span.closest("[font-family]")?.getAttribute("font-family") ?? st.fontFamily;
+          const family = (named.split(",")[0] || "Arial").trim().replace(/^["']|["']$/g, "") || "Arial";
           const bold = (parseInt(st.fontWeight, 10) || 400) >= 600;
           const italic = /italic|oblique/.test(st.fontStyle);
           const ah = { middle: 1, end: 2 }[st.textAnchor] ?? 0;

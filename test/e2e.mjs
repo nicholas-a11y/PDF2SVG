@@ -137,6 +137,10 @@ if (!process.argv.slice(2).length) {
   const textWarn = await page.$eval(".card", (c) => c.querySelector(".warn")?.textContent ?? "");
   if (/Type3/.test(textWarn)) throw new Error(`Type 3 fonts should be outlined, not named as missing: "${textWarn}"`);
   await toLbrn2("text-text", { wantText: true });
+  // Font names CSS can't read unquoted ("Font Awesome 6 Free Solid") keep their name, not the page's font.
+  const textProject = fs.readFileSync(path.join(outDir, "text-text.lbrn2"), "utf8");
+  if (/Font="system-ui/.test(textProject)) throw new Error("text.pdf: a Text names system-ui (the page's font) instead of the PDF's font");
+  if (!/Font="Font Awesome 6 Free Solid,/.test(textProject)) throw new Error("text.pdf: the icon font should keep its name");
   // The same file signed in Acrobat: the signature's drawing (nested drawings) comes in with its text.
   await allPages("test/text-signed.pdf");
   await toLbrn2("text-signed-text", { wantText: true });
