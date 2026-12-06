@@ -139,11 +139,12 @@ Laser software usually reads only part of the SVG standard, so the output sticks
 | `test/make-demo.mjs` | Generates `test/pdf2svg-demo.pdf`, the earlier demo, kept as a test. Labels are drawn as outlines so they survive any import. |
 | `test/make-features.mjs` | Generates `test/features.pdf` and the demo copy in `public/demo/`. Page 1: text and fonts. Page 2: lines. Page 3: fills, text on fills, photos. Page 4: cropping, true size (100 × 50 mm rectangle, 100 mm ruler), hidden layer, comments (annotations), off-page content. Page 5: one design in eight stacking orders. Each box says what it contains and what each option changes; it uses only eight colours, so it lands on few layers. |
 | `test/make-clipped-images.mjs` | Generates `test/clipped-images.pdf`: photos clipped in the ways PDFs commonly do it. |
+| `test/make-text.mjs` | Generates `test/text.pdf`, 6 pages of the ways text can be drawn and stored: page 1 is `features.pdf`'s text page; then text as paint and geometry (on a curve, as a clip, gradient and pattern fills, see-through, kerning, warps, shadows); typography and languages (ligatures, small caps, Arabic, Hindi, Chinese, emoji…, laid out by Edge, which shapes them); how text is stored (wrong or missing text maps, ActualText, a Type 3 font, layers, vertical writing); comments and form fields. Fonts are cached in `test/.font-cache/`. `test/text-signed.pdf` is the same file with a real digital signature in box 59, added in Acrobat (it can't be made here). |
 | `test/make-fonts.mjs` | Generates `test/fonts.pdf`: standard fonts in every style, mixed styles, a table, rarely installed embedded fonts. |
 | `test/make-multipage.mjs` | Generates `test/multipage.pdf` (3 mixed-size pages). |
 | `wrangler.jsonc` | Cloudflare Worker config: static assets from `public/`, custom domain. |
 
-The generators for `features.pdf` (the demo), `pdf2svg-demo.pdf` and `fonts.pdf` download OFL fonts from google/fonts and need `npm install` (MuPDF.js).
+The generators for `features.pdf` (the demo), `pdf2svg-demo.pdf`, `fonts.pdf` and `text.pdf` download OFL fonts from google/fonts and need `npm install` (MuPDF.js); `text.pdf` also needs Microsoft Edge.
 
 ### Develop
 

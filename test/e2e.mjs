@@ -38,7 +38,10 @@ async function toLbrn2(name, { wantText = false, opts = {} } = {}) {
     const bad = doc.querySelector("parsererror");
     const count = (sel) => doc.querySelectorAll(sel).length;
     return { text, error: bad && bad.textContent, shapes: count("Shape"), texts: count('Shape[Type="Text"]'),
-      bitmaps: count('Shape[Type="Bitmap"]'), masks: count("Shape[MaskID]"), images: (svg.match(/<image\s/g) || []).length };
+      bitmaps: count('Shape[Type="Bitmap"]'), masks: count("Shape[MaskID]"),
+      // drawn images: not the ones inside soft masks, patterns and other definitions
+      images: [...new DOMParser().parseFromString(svg, "image/svg+xml").querySelectorAll("image")]
+        .filter((i) => !i.parentElement.closest("clipPath, defs, mask, pattern, symbol, marker")).length };
   }, opts);
   fs.writeFileSync(path.join(outDir, name + ".lbrn2"), res.text);
   if (res.error) throw new Error(`${name}.lbrn2 isn't well-formed XML: ${res.error}`);
@@ -115,6 +118,30 @@ if (!process.argv.slice(2).length) {
   }
   const fonts = fs.readFileSync(path.join(outDir, "fonts-text.lbrn2"), "utf8");
   if (!/ Bold="1"/.test(fonts) || !/ Italic="1"/.test(fonts)) throw new Error("fonts-text.lbrn2 should have bold and italic text");
+  // text.pdf, every way of storing text, kept editable. A font with no text map once made the SVG
+  // unreadable (control characters), and an alpha soft mask stopped the conversion; Type 3 text
+  // (letters drawn in the PDF) comes in as shapes, not as a missing font.
+  // Six pages: the page picker asks first. Select all of them and convert.
+  const allPages = async (file) => {
+    await input.uploadFile(path.resolve(root, file));
+    await page.waitForFunction(() => document.querySelector("#status .pages") || /Done|failed/.test(document.getElementById("status").textContent), { timeout: 120000 });
+    await page.evaluate(() => {
+      const button = (re) => [...document.querySelectorAll("#status .pages button")].find((b) => re.test(b.textContent));
+      button(/^Select all$/)?.click(); button(/^Convert/)?.click();
+    });
+    await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 120000 });
+    const status = await page.$eval("#status", (e) => e.textContent);
+    if (!/^Done: 6 pages/.test(status)) throw new Error(`${file} with text editable should convert all 6 pages: "${status}"`);
+  };
+  await allPages("test/text.pdf");
+  const textWarn = await page.$eval(".card", (c) => c.querySelector(".warn")?.textContent ?? "");
+  if (/Type3/.test(textWarn)) throw new Error(`Type 3 fonts should be outlined, not named as missing: "${textWarn}"`);
+  await toLbrn2("text-text", { wantText: true });
+  // The same file signed in Acrobat: the signature's drawing (nested drawings) comes in with its text.
+  await allPages("test/text-signed.pdf");
+  await toLbrn2("text-signed-text", { wantText: true });
+  if (!/Str="[^"]*John Smith/.test(fs.readFileSync(path.join(outDir, "text-signed-text.lbrn2"), "utf8"))) throw new Error("the signature's text (John Smith) should come in as text");
+  console.log("text.pdf: converts with text editable; Type 3 text outlined; the signed copy keeps the signature's text");
 
   // Fonts that aren't installed: a warning on the card, and no automatic download. fonts.pdf's
   // three display fonts aren't installed on a normal Windows machine; its standard fonts are.

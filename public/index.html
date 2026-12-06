@@ -595,6 +595,15 @@ function joinBaselines(body, em) {
   return out + body.slice(last);
 }
 
+// MuPDF writes the text's characters as the PDF maps them. A font with a broken or missing text map
+// can give control characters (written as &#x13; and so on), which XML doesn't allow: one of them
+// makes the whole SVG unreadable. Write the replacement character (U+FFFD) instead.
+function xmlSafe(svg) {
+  const bad = (n) => n === 0 || (n < 32 && n !== 9 && n !== 10 && n !== 13) || (n >= 0xd800 && n <= 0xdfff) || n === 0xfffe || n === 0xffff || n > 0x10ffff;
+  return svg.replace(/&#(x[0-9a-fA-F]+|[0-9]+);/g, (whole, v) => (bad(parseInt(v[0] === "x" ? v.slice(1) : v, v[0] === "x" ? 16 : 10)) ? "&#xFFFD;" : whole))
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "\uFFFD");
+}
+
 // For the standard PDF fonts (Helvetica, Times, Courier) that aren't embedded, MuPDF uses its own
 // URW stand-ins and writes their names. Few computers have those installed, so software falls back
 // to a default font. Name the common equivalents instead.
@@ -674,7 +683,7 @@ async function docToSvg(doc, textAsPath, cropPages, outlineFamilies = null, { li
     writer.endPage();
     writer.close();
     const boxes = pages.map(({ x0, y0, x1, y1, top }) => ({ y: top, w: x1 - x0, h: y1 - y0 }));
-    return { svg: buf.asString(), pages: n, width, height, boxes };
+    return { svg: xmlSafe(buf.asString()), pages: n, width, height, boxes };
   } finally {
     for (const { page } of pages) page.destroy?.();
     outlined?.destroy?.();

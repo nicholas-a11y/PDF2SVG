@@ -3,6 +3,8 @@
 // MuPDF's SVG writer writes either all text as text or all of it as outlines. This sits between a
 // page and the writer's device: it passes every drawing call through unchanged, except
 //  - text in the chosen font families (fonts that aren't installed), drawn as shapes;
+//  - text in Type 3 fonts, whose letters are drawings stored in the PDF (there is no font to install;
+//    MuPDF names them "Type3 (12 0 R)"): always drawn as shapes;
 //  - text drawn as an outline (PDF text render modes 1 and 2): the writer would turn the outline
 //    into solid text, so it is drawn as an outlined shape. For "fill and outline" text the fill is
 //    drawn as a shape too, so both parts stay together;
@@ -129,11 +131,12 @@ export function outlinedDevice(mupdf, dev, families, rect, filledOutlined = new 
     });
     return out;
   };
+  const shapes = (s) => { const f = familyOf(s); return families.has(f) || f.startsWith("Type3 ("); };
   const route = (text, ctm, asText, asPath, all = false) => {
     const parts = spans(text);
-    if (!all && !parts.some((s) => families.has(familyOf(s)))) { parts.forEach((s) => s.text.destroy?.()); return asText(text); }
+    if (!all && !parts.some(shapes)) { parts.forEach((s) => s.text.destroy?.()); return asText(text); }
     for (const s of parts) {
-      if (all || families.has(familyOf(s))) {
+      if (all || shapes(s)) {
         // Marked as a layer, so the outlines can be told apart from other shapes later (see
         // OUTLINED_TEXT_LAYER in index.html, which turns the mark into class="glyph").
         const p = outlineOf(s, ctm);
@@ -160,7 +163,9 @@ export function outlinedDevice(mupdf, dev, families, rect, filledOutlined = new 
     fillImageMask: (image, ...a) => dev.fillImageMask(unowned(mupdf, image), ...a),
     clipImageMask: (image, ...a) => dev.clipImageMask(unowned(mupdf, image), ...a),
     popClip: () => dev.popClip(),
-    beginMask: (...a) => dev.beginMask(...a),
+    // An alpha soft mask comes with no colour space and an empty colour, which MuPDF.js won't pass
+    // back to a device; with no colour space the colour isn't used, so give it one value.
+    beginMask: (area, luminosity, cs, color) => dev.beginMask(area, luminosity, cs, color.length ? color : [0]),
     endMask: () => dev.endMask(),
     beginGroup: (...a) => dev.beginGroup(...a),
     endGroup: () => dev.endGroup(),

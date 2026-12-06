@@ -3,3 +3,4 @@ test/out/
 .wrangler/
 .dev.vars*
 i18n-todo.json
+test/.font-cache/
