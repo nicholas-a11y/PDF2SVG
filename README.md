@@ -78,7 +78,7 @@ Switching it changes the settings below to suit the file type. You can still cha
 | **Graphics: Split dashed lines into dashes** | On | On | Each dash cuts as a dash. Off: a dashed line is one solid line. |
 | **Graphics: Outline thick lines** | On | Off | Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines. |
 | **Graphics: Cut covered areas out of fills** | On | Off | What's on top is cut out of the fills below, so overlaps aren't engraved twice. Text you edit afterwards keeps the old cut-out. |
-| **Graphics: Add page outlines** | On | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14: turn that layer off so it isn't cut. |
+| **Graphics: Add page outlines** | On | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14, or on T2 if 'Allow Importing to Tool Layers' is enabled in LightBurn. On C14, turn that layer off so it isn't cut. |
 | **Layers: Order layers like the PDF** | On | (project only) | Sets the order of the project's layers so that what's on top in the PDF is drawn on top in LightBurn. |
 | **Layers: Text layer** | By colour | (project only) | Puts all text on one layer of your choice. |
 | **Layers: Vectors layer** | By colour | (project only) | Puts all lines and shapes (everything but text and images) on one layer of your choice. |
