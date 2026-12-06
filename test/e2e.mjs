@@ -125,6 +125,10 @@ if (!process.argv.slice(2).length) {
   const allPages = async (file) => {
     await input.uploadFile(path.resolve(root, file));
     await page.waitForFunction(() => document.querySelector("#status .pages") || /Done|failed/.test(document.getElementById("status").textContent), { timeout: 120000 });
+    // Switching an option while picking once took the picker away and left the conversion waiting.
+    const flipOutline = () => page.$eval("#optOutline", (e) => { e.checked = !e.checked; e.dispatchEvent(new Event("change")); });
+    await flipOutline(); await flipOutline();
+    if (!await page.$("#status .pages")) throw new Error(`${file}: switching an option took the page picker away`);
     await page.evaluate(() => {
       const button = (re) => [...document.querySelectorAll("#status .pages button")].find((b) => re.test(b.textContent));
       button(/^Select all$/)?.click(); button(/^Convert/)?.click();
@@ -133,9 +137,33 @@ if (!process.argv.slice(2).length) {
     const status = await page.$eval("#status", (e) => e.textContent);
     if (!/^Done: 6 pages/.test(status)) throw new Error(`${file} with text editable should convert all 6 pages: "${status}"`);
   };
+  // Another file dropped while the pages are being picked replaces the file, and doesn't wait for
+  // the pick for good.
+  await input.uploadFile(path.resolve(root, "test/text.pdf"));
+  await page.waitForFunction(() => document.querySelector("#status .pages"), { timeout: 60000 });
+  await input.uploadFile(path.resolve(root, "test/fonts.pdf"));
+  await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 60000 })
+    .catch(() => { throw new Error("a file dropped while picking pages never converted"); });
   await allPages("test/text.pdf");
   const textWarn = await page.$eval(".card", (c) => c.querySelector(".warn")?.textContent ?? "");
   if (/Type3/.test(textWarn)) throw new Error(`Type 3 fonts should be outlined, not named as missing: "${textWarn}"`);
+  // Switching page outlines redoes only that: the pages aren't read or cut again.
+  {
+    const outlined = () => page.$eval(".card img", async (img) => (await fetch(img.src).then((r) => r.text())).includes("id=\"page-outlines\""));
+    const before = await outlined();
+    await page.evaluate(() => {
+      window.__statuses = [];
+      new MutationObserver(() => window.__statuses.push(document.getElementById("status").textContent))
+        .observe(document.getElementById("status"), { childList: true, characterData: true, subtree: true });
+    });
+    await page.$eval("#optOutline", (e) => { e.checked = !e.checked; e.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => window.__statuses.some((s) => /^Done/.test(s)), { timeout: 120000 });
+    const redone = (await page.evaluate(() => window.__statuses)).filter((s) => /reading|cutting/i.test(s));
+    if (redone.length) throw new Error(`switching page outlines read or cut the pages again: "${redone[0]}"`);
+    if (await outlined() === before) throw new Error("switching page outlines didn't change the result");
+    await page.$eval("#optOutline", (e) => { e.checked = !e.checked; e.dispatchEvent(new Event("change")); });
+    await page.waitForFunction(() => /Done|failed/.test(document.getElementById("status").textContent), { timeout: 120000 });
+  }
   await toLbrn2("text-text", { wantText: true });
   // Font names CSS can't read unquoted ("Font Awesome 6 Free Solid") keep their name, not the page's font.
   const textProject = fs.readFileSync(path.join(outDir, "text-text.lbrn2"), "utf8");

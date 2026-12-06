@@ -885,6 +885,7 @@ async function makeProject(name, svg, onProgress) {
 // changing an option rebuilds the same pages without asking again. Resolves to the picked page
 // indexes, or null for Cancel.
 const MANY_PAGES = 5, THUMB_PX = 400, pageChoice = new WeakMap(); // File -> page indexes
+let closePicker = null; // cancels the open page picker (see handleFiles)
 function askPages(file, doc, n) {
   return new Promise((resolve) => {
     statusEl.className = "";
@@ -946,6 +947,7 @@ function askPages(file, doc, n) {
       update();
     };
     const done = (v) => {
+      closePicker = null;
       seen.disconnect();
       queue.length = 0;
       setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 1000);
@@ -959,6 +961,7 @@ function askPages(file, doc, n) {
       else if (a === "go" && picked.size) done([...picked].sort((x, y) => x - y));
     };
     statusEl.append(box);
+    closePicker = () => done(null);
     update();
     go.focus();
   });
@@ -969,6 +972,22 @@ const pageRanges = (list) => list.reduce((out, p, k) => {
   if (k && p === list[k - 1] + 1) out[out.length - 1][1] = p + 1; else out.push([p + 1, p + 1]);
   return out;
 }, []).map(([a, b]) => a === b ? a : `${a}-${b}`).join("_");
+
+// The results of the slow stages, per PDF, by the options they depend on: switching an option
+// redoes only the stages it changes (page outlines and the project's settings: none of them).
+// A dropped file is a new File, so dropping it again starts afresh. A few results per PDF are kept.
+const stageCache = new WeakMap(); // File -> Map(key -> promise of the stage's result)
+function cached(file, key, make) {
+  if (!stageCache.has(file)) stageCache.set(file, new Map());
+  const results = stageCache.get(file);
+  if (!results.has(key)) {
+    const p = make();
+    results.set(key, p);
+    p.catch(() => results.delete(key)); // a failure is tried again next time
+    if (results.size > 8) results.delete(results.keys().next().value);
+  }
+  return results.get(key);
+}
 
 async function convertFile(file, auto) {
   let base = file.name.replace(/\.pdf$/i, "");
@@ -994,27 +1013,15 @@ async function convertFile(file, auto) {
       setProgress(i / n);
       working(ids, i / n);
     } });
-    const build = async (families) => {
+    const pagesKey = list ? list.join(",") : "all";
+    const build = (families) => cached(file, `read|${pagesKey}|${textAsPath}|${clip}|${families ? [...families].sort().join("/") : ""}`, async () => {
       const r = await docToSvg(doc, textAsPath, clip, families, reading(families ? "status.readingOutlined" : "status.reading", families ? ["optMissing"] : []));
       r.svg = expandUses(fixUnits(r.svg));
       if (!textAsPath) r.svg = styleOnTspans(renameFonts(r.svg));
       return r;
-    };
-    let r = await build(null);
-    // Editable text in fonts this computer doesn't have: outline just that text, when asked to.
-    // MuPDF names the standard fonts by their stand-ins, so match those too.
-    let missing = textAsPath ? [] : missingFonts(r.svg), outlinedFonts = [];
-    if (missing.length && $("optMissing").checked) {
-      const stand = (f) => Object.keys(FONT_NAMES).filter((k) => FONT_NAMES[k] === f);
-      working(["optMissing"]);
-      r = await build(new Set(missing.flatMap((f) => [f, ...stand(f)])));
-      outlinedFonts = missing;
-      missing = missingFonts(r.svg);
-    }
-    let { svg, pages, width, height, boxes } = r;
-    const notes = []; // shown on the result: { text, title }
-    if (!textAsPath && $("optReflow").checked) { working(["optReflow"]); svg = flowText(svg); }
+    });
     const outlineStrokes = $("optStrokes").checked ? OUTLINE_STROKE_MM : 0, knockout = $("optKnockout").checked;
+    const reflow = !textAsPath && $("optReflow").checked, dedupe = $("optDups").checked, outlineMissing = $("optMissing").checked;
     // Progress of the long stages: the words, the bar, and the options whose work it is.
     const cutting = (done, total, stage) => {
       const [key, ids] = STAGES[stage];
@@ -1022,32 +1029,53 @@ async function convertFile(file, auto) {
       setProgress(done / total);
       working(ids, stage.startsWith("reading") ? done / total / 2 : 0.5 + done / total / 2);
     };
-    {
-      setStatus(knockout ? "status.startKnockout" : "status.startPaths", { file: file.name });
-      await new Promise((r) => setTimeout(r));
-      const stats = {};
-      const opts = { clip, dashes, outlineStrokes, imageMasks: true, dedupe: $("optDups").checked, stats };
-      let failed = 0;
-      if (knockout && !textAsPath) {
-        // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
-        // shapes, then make the same cuts here.
-        const asShapes = expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("status.readingForCuts", ["optKnockout"]))).svg));
-        const { edits } = await bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true, onProgress: cutting });
-        failed = edits.failed;
-        svg = await bakeGeometry(svg, { ...opts, onProgress: cutting });
-        const cut = applyEdits(svg, edits);
-        if (cut) svg = cut;
-        else notes.push({ text: t("note.textNotCut"), title: t("note.textNotCut.tip") });
-        if (!cut) svg = await bakeGeometry(svg, { clip: false, dashes: false, knockout: true, onProgress: cutting });
-      } else {
-        const r = await bakeGeometry(svg, { ...opts, knockout, wantEdits: true, onProgress: cutting });
-        svg = r.svg; failed = r.edits.failed ?? 0;
+    // Everything before the page outlines (by language too: its notes are already translated).
+    const shaped = await cached(file, `shaped|${document.documentElement.lang}|${pagesKey}|${[textAsPath, clip, dashes, outlineStrokes, knockout, reflow, dedupe, outlineMissing]}`, async () => {
+      let r = await build(null);
+      // Editable text in fonts this computer doesn't have: outline just that text, when asked to.
+      // MuPDF names the standard fonts by their stand-ins, so match those too.
+      let missing = textAsPath ? [] : missingFonts(r.svg), outlinedFonts = [];
+      if (missing.length && outlineMissing) {
+        const stand = (f) => Object.keys(FONT_NAMES).filter((k) => FONT_NAMES[k] === f);
+        working(["optMissing"]);
+        r = await build(new Set(missing.flatMap((f) => [f, ...stand(f)])));
+        outlinedFonts = missing;
+        missing = missingFonts(r.svg);
       }
-      if (stats.duplicates) notes.push({ text: t("note.duplicates", { n: stats.duplicates }),
-        title: t("note.duplicates.tip", { option: t("opt.dups") }) });
-      if (failed) notes.push({ text: t("note.knockoutFailed", { n: failed }),
-        title: t("note.knockoutFailed.tip", { option: t("opt.knockout") }) });
-    }
+      let { svg, pages, width, height, boxes } = r;
+      const notes = []; // shown on the result: { text, title }
+      if (reflow) { working(["optReflow"]); svg = flowText(svg); }
+      {
+        setStatus(knockout ? "status.startKnockout" : "status.startPaths", { file: file.name });
+        await new Promise((r) => setTimeout(r));
+        const stats = {};
+        const opts = { clip, dashes, outlineStrokes, imageMasks: true, dedupe, stats };
+        let failed = 0;
+        if (knockout && !textAsPath) {
+          // Editable text has no shapes to cut with: work it out on the same drawing with text drawn as
+          // shapes, then make the same cuts here.
+          const asShapes = await cached(file, `cuts|${pagesKey}|${clip}`, async () =>
+            expandUses(fixUnits((await docToSvg(doc, true, clip, null, reading("status.readingForCuts", ["optKnockout"]))).svg)));
+          const { edits } = await bakeGeometry(asShapes, { ...opts, knockout: true, wantEdits: true, onProgress: cutting });
+          failed = edits.failed;
+          svg = await bakeGeometry(svg, { ...opts, onProgress: cutting });
+          const cut = applyEdits(svg, edits);
+          if (cut) svg = cut;
+          else notes.push({ text: t("note.textNotCut"), title: t("note.textNotCut.tip") });
+          if (!cut) svg = await bakeGeometry(svg, { clip: false, dashes: false, knockout: true, onProgress: cutting });
+        } else {
+          const r = await bakeGeometry(svg, { ...opts, knockout, wantEdits: true, onProgress: cutting });
+          svg = r.svg; failed = r.edits.failed ?? 0;
+        }
+        if (stats.duplicates) notes.push({ text: t("note.duplicates", { n: stats.duplicates }),
+          title: t("note.duplicates.tip", { option: t("opt.dups") }) });
+        if (failed) notes.push({ text: t("note.knockoutFailed", { n: failed }),
+          title: t("note.knockoutFailed.tip", { option: t("opt.knockout") }) });
+      }
+      return { svg, pages, width, height, boxes, notes, missing, outlinedFonts };
+    });
+    let { svg } = shaped;
+    const { pages, width, height, boxes, missing, outlinedFonts } = shaped, notes = [...shaped.notes];
     if ($("optOutline").checked) svg = addPageOutlines(svg, boxes);
     const name = `${base}.svg`;
     // A result with warnings isn't saved automatically, and automatic saving is switched off, so
@@ -1080,13 +1108,18 @@ function handleFiles(files) {
   const pdfs = [...files].filter((f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf");
   if (!pdfs.length) return setStatus("status.notPdf", {}, true);
   lastPdfs = pdfs;
+  // Files dropped while the pages of others are being picked replace them: the picker is closed, or
+  // the conversion waiting for it would hold up this one for good.
+  closePicker?.();
   return convertAll(() => pdfs, $("optAuto").checked);
 }
 
 // Rebuild the current result with the new options. Never saved automatically: inside LightBurn
 // that would import another copy at every click. Several quick changes make one rebuild.
+// While the pages are being picked nothing is needed: the conversion reads the options after the
+// pick (and replacing the status would take the picker away, leaving the conversion waiting).
 function rebuild() {
-  if (!lastPdfs.length || rebuildWaiting) return;
+  if (!lastPdfs.length || rebuildWaiting || statusEl.querySelector(".pages")) return;
   rebuildWaiting = true;
   convertAll(() => { rebuildWaiting = false; return lastPdfs; }, false);
 }
