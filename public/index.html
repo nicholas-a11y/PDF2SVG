@@ -57,7 +57,24 @@
   #drop.busy { opacity: .6; pointer-events: none; }
   #drop strong { display: block; font-size: 26px; line-height: 1.2; }
   #drop span { color: var(--muted); font-size: 22px; line-height: 1.2; }
-  .opts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 16px 2px 0; color: var(--muted); font-size: 14px; }
+  #optBar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 16px; color: var(--muted); font-size: 14px; }
+  #optToggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border: 1px solid var(--line);
+               border-radius: 999px; background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+  #optToggle:hover { border-color: var(--accent); }
+  #optToggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+  #optToggle .chev { width: 6px; height: 6px; margin: 0 2px 3px 2px; border: solid currentColor; border-width: 0 2px 2px 0;
+                    transform: rotate(45deg); transition: transform .15s; }
+  #optToggle[aria-expanded=true] .chev { margin: 3px 2px 0 2px; transform: rotate(-135deg); }
+  #optChanged { color: var(--accent); }
+  #optFormat:not(:empty) + #optChanged:not(:empty)::before { content: " · "; white-space: pre; color: var(--muted); }
+  #optPanel[hidden], #optReset [hidden], #optUndo[hidden] { display: none; }
+  #optReset { margin-left: auto; }
+  #optReset button, #optUndo button { background: none; border: 0; padding: 6px 2px; color: var(--accent); font: inherit;
+                                      font-size: 13.5px; text-decoration: underline; cursor: pointer; }
+  #allDefaults { color: var(--muted); font-size: 13.5px; }
+  #optUndo { display: flex; align-items: center; gap: 12px; margin: 8px 2px 0; color: var(--muted); font-size: 13.5px; }
+  #optUndo span { flex: 1; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 12px 2px 0; color: var(--muted); font-size: 14px; }
   .opts label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
   .opts label[hidden], .opts[hidden] { display: none; }
   #optNotes { flex-basis: 100%; color: var(--warn); font-size: 13px; display: grid; gap: 2px; }
@@ -106,11 +123,15 @@
   .card .btn.sec:hover, #status .btn.sec:hover { border-color: var(--accent); }
   .card .done { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
   /* Options as laid out inside LightBurn: the file type first, then three columns. */
-  #lbOpts { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
+  #lbOpts { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); }
   #lbOpts[hidden] { display: none; }
   #lbOpts .fmt { display: flex; align-items: center; gap: 14px; padding: 12px 16px; cursor: pointer; }
   #lbOpts .fmt b { font-size: 16px; color: var(--ink); }
   #lbOpts .fmt span { display: block; color: var(--muted); font-size: 13.5px; }
+  #lbOpts .head { display: flex; align-items: center; gap: 8px; padding-right: 14px; }
+  #lbOpts .head .fmt { flex: 1; padding-bottom: 6px; }
+  #lbOpts .fmt.sub2 { padding-top: 6px; }
+  #lbOpts #optUndo { margin: 0; padding: 8px 16px; border-top: 1px solid var(--line); }
   #lbOpts .switch { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 99px;
                     background: var(--line); position: relative; cursor: pointer; transition: background .15s; }
   #lbOpts .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px;
@@ -164,6 +185,16 @@
     <input id="file" type="file" accept="application/pdf,.pdf" hidden multiple>
   </div>
 
+  <!-- The options are folded away under one button; open or closed is remembered, like the options. -->
+  <div id="optBar">
+    <button id="optToggle" type="button" aria-expanded="false" aria-controls="optPanel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      <span data-i18n="opts.button"></span>
+      <span class="chev" aria-hidden="true"></span>
+    </button>
+    <span><span id="optFormat"></span><span id="optChanged"></span></span>
+  </div>
+  <div id="optPanel" hidden>
   <div class="opts">
     <label data-i18n-attr="title:opt.text.tip"><input type="checkbox" id="optText" checked> <span data-i18n="opt.text"></span></label>
     <label id="reflowOpt" hidden data-i18n-attr="title:opt.reflow.tip"><input type="checkbox" id="optReflow" checked> <span data-i18n="opt.reflow"></span></label>
@@ -178,15 +209,27 @@
     <div id="optNotes"></div> <!-- warnings about combinations of options (NOTES) -->
     <input type="checkbox" id="optOrder" hidden> <!-- project only: in #lbOpts -->
     <label id="autoOpt" data-i18n-attr="title:opt.autoDownload.tip"><input type="checkbox" id="optAuto"> <span data-i18n="opt.autoDownload"></span></label>
+    <span id="optReset"> <!-- inside LightBurn: moved next to the file type -->
+      <button type="button" id="resetBtn" data-i18n="opts.reset"></button>
+      <span id="allDefaults" data-i18n="opts.allDefaults"></span>
+    </span>
   </div>
 
   <!-- Inside LightBurn the same options, laid out with explanations. The checkboxes above are moved
        into the slots ([data-opt]); "Keep text editable" is the reverse of "Convert text to outlines". -->
   <div id="lbOpts" hidden>
-    <label class="fmt">
-      <span data-opt="optLbrn2"></span>
-      <span><b data-i18n="lb.format"></b>
-        <span data-i18n="lb.format.small"></span></span>
+    <div class="head">
+      <label class="fmt">
+        <span data-opt="optLbrn2"></span>
+        <span><b data-i18n="lb.format"></b>
+          <span data-i18n="lb.format.small"></span></span>
+      </label>
+      <span data-slot="optReset"></span>
+    </div>
+    <label class="fmt sub2">
+      <span data-opt="optAuto"></span>
+      <span><b data-i18n="lb.autoImport"></b>
+        <span data-i18n="lb.autoImport.small"></span></span>
     </label>
     <div class="cols">
       <div class="col"><h4 data-i18n="lb.group.text"></h4>
@@ -235,12 +278,10 @@
         <small class="clash" data-note="sharedLayer" hidden></small>
         <label data-proj class="pick" data-i18n-attr="title:lb.imageLayer.tip">
           <span data-i18n="lb.imageLayer"></span><select id="optImageLayer"></select></label>
-        <h4 data-i18n="lb.group.download"></h4>
-        <label>
-          <span data-opt="optAuto"></span><span data-i18n="lb.autoImport"></span>
-          <small data-i18n="lb.autoImport.small"></small></label>
       </div>
     </div>
+  </div>
+  <div id="optUndo" role="status" hidden><span data-i18n="opts.resetDone"></span> <button type="button" id="undoBtn" data-i18n="opts.undo"></button></div>
   </div>
 
   <progress id="progress" max="1" value="0" hidden></progress>
@@ -252,7 +293,6 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       <span data-i18n="footer.oss"></span>
     </a>
-    <p data-i18n="footer.madeBy"><a href="https://github.com/nicholas-a11y" target="_blank" rel="noopener">nicholas-a11y</a></p>
     <p><span data-i18n="footer.poweredBy"><a href="https://mupdf.com/" target="_blank" rel="noopener">MuPDF.js</a><a
       href="https://github.com/ArtifexSoftware/mupdf.js" target="_blank" rel="noopener" data-i18n="footer.source"></a></span>
       <span data-i18n="footer.license"><a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL-3.0</a><a
@@ -303,13 +343,11 @@ const showTheme = (() => {
 // in the system browser (where a new-window link goes) instead of importing it.
 const IN_LIGHTBURN = /QtWebEngine/.test(navigator.userAgent);
 $("optAuto").checked = IN_LIGHTBURN;
-// Settings that suit each file type, applied inside LightBurn when the type is switched: a project
-// keeps text editable (outlining fonts that aren't installed), an SVG gets text as shapes.
+// Text settings that suit each file type, applied inside LightBurn when the type is switched. The
+// graphics settings aren't part of it: they keep their defaults, or what the user chose.
 const PRESETS = {
-  // For lasering: text as exact shapes, lines at their real width, no overlaps engraved twice, and
-  // page outlines on a tool layer to line the design up.
-  lbrn2: { optText: true, optMissing: true, optReflow: true, optClip: true, optDash: true, optStrokes: true, optKnockout: true, optOutline: true, optOrder: true },
-  svg: { optText: true, optMissing: false, optReflow: true, optClip: true, optDash: true, optStrokes: false, optKnockout: false, optOutline: false, optOrder: true },
+  lbrn2: { optText: true, optMissing: true, optReflow: true, optOrder: true },
+  svg: { optText: true, optMissing: false, optReflow: true, optOrder: true },
 };
 const applyPreset = (p) => { for (const [id, on] of Object.entries(p)) $(id).checked = on; };
 if (IN_LIGHTBURN) {
@@ -320,7 +358,10 @@ if (IN_LIGHTBURN) {
   // The options panel laid out for LightBurn takes over the same checkboxes, so their ids, state
   // and listeners carry over.
   for (const slot of document.querySelectorAll("#lbOpts [data-opt]")) slot.replaceWith($(slot.dataset.opt));
+  for (const slot of document.querySelectorAll("#lbOpts [data-slot]")) slot.replaceWith($(slot.dataset.slot));
+  $("lbOpts").append($("optUndo"));
   Object.assign($("optLbrn2"), { className: "switch", hidden: false });
+  $("optAuto").className = "switch";
   $("optOrder").hidden = false;
   // The layer pickers: each layer with its colour. Where a select can show more than text
   // (appearance: base-select, as in LightBurn's browser), the list and the closed box show a colour
@@ -386,6 +427,7 @@ function applyTexts() {
   showTheme();
   syncFormatText();
   syncNotes();
+  syncSummary();
   // The status again, unless it is showing the page picker.
   if (lastStatus && !statusEl.querySelector(".pages")) setStatus(lastStatus.key, lastStatus.values, lastStatus.isErr);
   document.documentElement.classList.add("i18n-ready");
@@ -1085,7 +1127,7 @@ async function convertFile(file, auto) {
       text: t("note.outlinedFonts", { fonts: outlinedFonts.join(", ") }),
       title: t("note.outlinedFonts.tip", { option: t("opt.missing") }),
     });
-    if (auto && warnings.length && $("optAuto").checked) { $("optAuto").checked = false; autoStopped = true; }
+    if (auto && warnings.length && $("optAuto").checked) { $("optAuto").checked = false; autoStopped = true; syncSummary(); }
     auto = auto && !warnings.length && $("optAuto").checked;
     const result = await addCard({ onProgress: cutting,
       name, svg, pages, auto, warnings, notes,
@@ -1218,6 +1260,66 @@ $("optLbrn2").addEventListener("change", () => {
   if (IN_LIGHTBURN) { applyPreset($("optLbrn2").checked ? PRESETS.lbrn2 : PRESETS.svg); syncReflow(); syncFormatText(); }
   syncNotes();
 });
+
+// The options are kept between visits (localStorage; inside LightBurn that is the web tool's own
+// browser profile). Restored over the defaults above; saved after every change, once the change's
+// own listeners (such as the file type's text settings) have run.
+const OPTIONS_KEY = "pdf2svg-options";
+const SAVED_OPTIONS = ["optText", "optReflow", "optMissing", "optClip", "optDash", "optStrokes", "optKnockout", "optDups", "optOutline",
+  "optLbrn2", "optOrder", "optAuto", "optTextLayer", "optVectorLayer", "optImageLayer"];
+const optValue = (id) => ($(id).type === "checkbox" ? $(id).checked : $(id).value);
+const optValues = () => Object.fromEntries(SAVED_OPTIONS.map((id) => [id, optValue(id)]));
+const setOptValues = (values) => {
+  for (const id of SAVED_OPTIONS) {
+    if (!(id in values)) continue;
+    const el = $(id);
+    if (el.type === "checkbox") el.checked = !!values[id];
+    else if ([...el.options].some((o) => o.value === values[id])) el.value = values[id];
+  }
+};
+const DEFAULTS = optValues(); // before the saved options are put back
+try { setOptValues(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}")); } catch {}
+const saveOptions = () => { try { localStorage.setItem(OPTIONS_KEY, JSON.stringify(optValues())); } catch {} };
+
+// Next to the Options button: the file type (inside LightBurn) and how many options differ from the
+// defaults. The text settings are compared with what the file type sets (PRESETS), so switching the
+// type alone changes nothing here.
+const changedOptions = () => {
+  const fmt = $("optLbrn2").checked ? "lbrn2" : "svg";
+  const want = (id) => (IN_LIGHTBURN && id in PRESETS[fmt] ? PRESETS[fmt][id] : DEFAULTS[id]);
+  return SAVED_OPTIONS.filter((id) => id !== "optLbrn2" && optValue(id) !== want(id));
+};
+function syncSummary() {
+  const n = changedOptions().length;
+  $("optFormat").textContent = IN_LIGHTBURN ? t($("optLbrn2").checked ? "opts.format.lbrn2" : "opts.format.svg") : "";
+  $("optChanged").textContent = n ? t("opts.changed", { n }) : "";
+  const isDefault = !n && $("optLbrn2").checked === DEFAULTS.optLbrn2;
+  $("resetBtn").hidden = isDefault;
+  $("allDefaults").hidden = !isDefault;
+}
+// Reset puts every option back to its default; Undo, until the next change, puts back what was there.
+let beforeReset = null;
+const applyOptValues = (values) => {
+  setOptValues(values);
+  syncReflow(); syncFormatText(); syncNotes(); saveOptions(); syncSummary();
+  rebuild();
+};
+$("resetBtn").addEventListener("click", () => { beforeReset = optValues(); applyOptValues(DEFAULTS); $("optUndo").hidden = false; });
+$("undoBtn").addEventListener("click", () => { $("optUndo").hidden = true; if (beforeReset) applyOptValues(beforeReset); beforeReset = null; });
+for (const id of [...SAVED_OPTIONS, "optEditable"]) $(id).addEventListener("change", () => {
+  saveOptions(); syncSummary(); $("optUndo").hidden = true; beforeReset = null;
+});
+
+// The Options button opens and closes the panel; which it was is kept for next time.
+const OPEN_KEY = "pdf2svg-options-open";
+const showOptions = (open) => {
+  $("optPanel").hidden = !open;
+  $("optToggle").setAttribute("aria-expanded", String(open));
+  try { localStorage.setItem(OPEN_KEY, open ? "1" : "0"); } catch {}
+};
+try { showOptions(localStorage.getItem(OPEN_KEY) === "1"); } catch { showOptions(false); }
+$("optToggle").addEventListener("click", () => showOptions($("optPanel").hidden));
+
 syncReflow();
 applyTexts(); // also syncs the file-type texts and the option notes
 

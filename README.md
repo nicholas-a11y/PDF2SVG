@@ -37,6 +37,8 @@ It uses only eight colours, so it comes in on a handful of layers.
 
 ## Options
 
+The options are folded away under the **Options** button. Next to it, the page says how many options you've changed from the defaults. Your options, and whether the panel is open, are kept for your next visit. **Reset to defaults** sets them all back, and **Undo** puts your settings back until you change another option.
+
 Hover over an option, or a warning on a result, for a short explanation. If you change an option after converting, the result is rebuilt with the new setting. A rebuilt result isn't downloaded automatically: download it from the result.
 
 | Option | What it does |
@@ -58,7 +60,7 @@ Inside LightBurn the options look a little different: see [Using it inside Light
 You can add the website to LightBurn as a web tool, from LightBurn's **Web Tools** menu. It then opens in a window inside LightBurn, and works a little differently there:
 
 - **Every download goes straight into your open project.** LightBurn imports it, so each result has an **Import as .lbrn2** or **Import as .svg** button.
-- **The options are laid out with a short explanation of each**, under one main switch.
+- **The options are laid out with a short explanation of each**, under two switches: **Import as LightBurn project (.lbrn2)** and **Import immediately**. Next to the **Options** button, the page shows which file type it imports.
 
 **Import as LightBurn project (.lbrn2)** (on) makes a LightBurn project file as well as the SVG, and imports that instead; LightBurn asks whether to import it. Compared with the SVG, the project file:
 
@@ -67,27 +69,27 @@ You can add the website to LightBurn as a web tool, from LightBurn's **Web Tools
 - puts **page outlines** on the T2 layer, so they help you line up the design but aren't sent to the laser;
 - puts each colour on its own layer, matching the nearest LightBurn layer colour.
 
-Switching it changes the settings below to suit the file type. You can still change any of them afterwards.
+Switching it changes the text settings below to suit the file type. The graphics settings stay as they are. You can still change any of them afterwards.
 
 | Option | Project (.lbrn2) | SVG | What it does |
 | --- | --- | --- | --- |
+| **Import immediately** | On | On | Imports each result as soon as it's ready. A result with a warning waits for you. |
 | **Text: Keep text editable** | Off | Off | Text you can retype, with its font. Needs the PDF's fonts installed. In the SVG some styles, such as italic, may not come through LightBurn's SVG import. Off: text becomes shapes that look exactly like the PDF. |
 | **Text: Outline missing fonts** | On | Off | Text in fonts your computer doesn't have becomes shapes; the rest stays editable. |
 | **Text: Reflow text** | On | On | Each line flows normally as you edit it. Off: every letter stays where the PDF puts it. |
 | **Graphics: Crop hidden and off-page artwork** | On | On | Keeps only what the PDF shows. Cropped photos keep their mask either way. |
 | **Graphics: Split dashed lines into dashes** | On | On | Each dash cuts as a dash. Off: a dashed line is one solid line. |
-| **Graphics: Outline thick lines** | On | Off | Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines. |
-| **Graphics: Cut covered areas out of fills** | On | Off | What's on top is cut out of the fills below, so overlaps aren't engraved twice. Text you edit afterwards keeps the old cut-out. |
-| **Graphics: Add page outlines** | On | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14, or on T2 if 'Allow Importing to Tool Layers' is enabled in LightBurn. On C14, turn that layer off so it isn't cut. |
+| **Graphics: Outline thick lines** | Off | Off | Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines. |
+| **Graphics: Cut covered areas out of fills** | Off | Off | What's on top is cut out of the fills below, so overlaps aren't engraved twice. Text you edit afterwards keeps the old cut-out. |
+| **Graphics: Add page outlines** | Off | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14, or on T2 if 'Allow Importing to Tool Layers' is enabled in LightBurn. On C14, turn that layer off so it isn't cut. |
 | **Layers: Order layers like the PDF** | On | (project only) | Sets the order of the project's layers so that what's on top in the PDF is drawn on top in LightBurn. |
 | **Layers: Text layer** | By colour | (project only) | Puts all text on one layer of your choice. |
 | **Layers: Vectors layer** | By colour | (project only) | Puts all lines and shapes (everything but text and images) on one layer of your choice. |
 | **Layers: Images layer** | C00 | (project only) | Puts all photos and images on one layer of your choice. |
-| **Download: Import automatically** | On | On | Imports each result as soon as it's ready. |
 
 - **Which layer is drawn on top:** LightBurn stacks overlapping shapes by layer: a layer further down the Cuts/Layers list is drawn on top, and is also sent to the laser later. "Order layers like the PDF" sets that order in the project file, but LightBurn only uses it when you choose **Open** in its prompt. LightBurn only asks Open or Import while the drawing is empty: once it has shapes, every result is imported, so use **File > New** to get the choice back. **Import** keeps your project's own layer order, which in a new project is by layer number. So if text is hidden under a filled shape after an import, move its layer down the list, or choose a high-numbered **Text layer** before converting. The order is per layer, not per shape: when a layer is partly above and partly below another, the larger overlap decides.
 - **Outlined and invisible text:** with text editable, text the PDF draws as an outline (or as fill and outline) comes in as shapes, because SVG text would show it solid. Invisible text, such as the searchable text on a scanned page, is left out.
-- **Missing fonts:** with text editable and "Outline missing fonts" on, text in fonts you don't have comes in as shapes, and the result says which fonts were outlined. With it off, the result warns about those fonts instead, with two links: outline just those fonts, or make all text into shapes. A result with a warning isn't imported automatically, and "Import automatically" switches off, so you can read the warning first.
+- **Missing fonts:** with text editable and "Outline missing fonts" on, text in fonts you don't have comes in as shapes, and the result says which fonts were outlined. With it off, the result warns about those fonts instead, with two links: outline just those fonts, or make all text into shapes. A result with a warning isn't imported straight away, and "Import immediately" switches off, so you can read the warning first.
 - **Editable text** comes in with LightBurn's own spacing, so lines can be a little longer or shorter than in the PDF. For an exact match, turn off "Keep text editable": the text can't be retyped then.
 - **Changing an option rebuilds the result without importing it again**, so you can try settings without adding copies to your project. The button of the file that was imported says **Imported ✓** under it; click a button to import that file.
 - **The Demo PDF link** opens in your web browser instead of importing the PDF.
