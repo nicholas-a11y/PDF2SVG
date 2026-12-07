@@ -25,6 +25,9 @@ await page.waitForFunction(() => /Ready/.test(document.getElementById("status").
 console.log("converter loaded");
 if (await page.$eval("#optAuto", (e) => e.checked)) throw new Error("Download automatically should be off by default in a normal browser");
 await page.$eval("#optAuto", (e) => { e.checked = true; }); // save every SVG to test/out/
+// The options are folded away under the Options button: open them, so they can be clicked.
+if (!(await page.$eval("#optPanel", (e) => e.hidden))) throw new Error("the options should start folded away");
+await page.click("#optToggle");
 
 const pdfs = process.argv.slice(2).length ? process.argv.slice(2) : ["test/features.pdf", "test/multipage.pdf", "test/fonts.pdf", "test/clipped-images.pdf", "test/pdf2svg-demo.pdf"];
 const input = await page.$("#file");
