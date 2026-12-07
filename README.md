@@ -50,6 +50,7 @@ Hover over an option, or a warning on a result, for a short explanation. If you 
 | **Split dashed lines into dashes** (on) | Each dash becomes its own line. Turn it off to keep a dashed line as one line with a dash style. |
 | **Outline thick lines** (off) | Lines at least 0.2 mm wide become filled shapes of their real width, so they engrave the way the PDF shows them. Thinner lines stay lines, for cutting. |
 | **Cut covered areas out of fills** (off) | Whatever is drawn on top (text, shapes, photos) is cut out of the filled shapes, photos and text-as-shapes below it, so an engraving matches what the PDF shows instead of engraving overlaps twice. Lines don't cut. Editable text isn't cut, so editable text the PDF hides still shows. |
+| **Remove duplicates** (on) | Lines and shapes the PDF draws more than once in the same place come in once, so they aren't cut or engraved again and again. The drawing looks the same. |
 | **Add page outlines** (off) | Draws a thin rectangle around each page, in its own colour, to help you position the design on your material. It isn't part of the PDF, so it's off unless you turn it on. |
 | **Download automatically** (off) | Saves the SVG as soon as it's ready. Otherwise, click **Download as .svg** on the result. |
 
@@ -81,6 +82,7 @@ Switching it changes the text settings below to suit the file type. The graphics
 | **Graphics: Split dashed lines into dashes** | On | On | Each dash cuts as a dash. Off: a dashed line is one solid line. |
 | **Graphics: Outline thick lines** | Off | Off | Lines 0.2 mm or wider become fills of their real width. Thin lines stay lines. |
 | **Graphics: Cut covered areas out of fills** | Off | Off | What's on top is cut out of the fills below, so overlaps aren't engraved twice. Text you edit afterwards keeps the old cut-out. |
+| **Graphics: Remove duplicates** | On | On | Lines and shapes drawn more than once in the same place come in once, so they aren't cut twice. |
 | **Graphics: Add page outlines** | Off | Off | A rectangle around each page, to line the design up on your material. In the project it's on tool layer T2, so it isn't cut. In the SVG it's blue and lands on layer C14, or on T2 if 'Allow Importing to Tool Layers' is enabled in LightBurn. On C14, turn that layer off so it isn't cut. |
 | **Layers: Order layers like the PDF** | On | (project only) | Sets the order of the project's layers so that what's on top in the PDF is drawn on top in LightBurn. |
 | **Layers: Text layer** | By colour | (project only) | Puts all text on one layer of your choice. |
